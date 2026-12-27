@@ -116,6 +116,16 @@
                             </button>
                         @endif
 
+                        @if ($u->hasTwoFactorEnabled())
+                            <form method="POST" action="{{ route('console.users.reset-two-factor', $u) }}"
+                                  @submit.prevent="zfConfirmSubmit($el, 'Reset 2FA', 'Reset 2FA untuk {{ $u->email }}? Pengguna harus setup ulang autentikatornya.')">
+                                @csrf
+                                <button type="submit" class="px-3.5 py-1.5 rounded-full bg-[#F6B94E]/15 hover:bg-[#F6B94E]/25 border border-[#F6B94E]/40 text-[#F6B94E] text-[12px] transition">
+                                    Reset 2FA
+                                </button>
+                            </form>
+                        @endif
+
                         @if ($u->id !== auth()->id())
                             <form method="POST" action="{{ route('console.users.destroy', $u) }}"
                                   @submit.prevent="zfConfirmSubmit($el, 'Hapus Pengguna', 'Hapus pengguna {{ $u->email }} dari ZefoCrew?')">

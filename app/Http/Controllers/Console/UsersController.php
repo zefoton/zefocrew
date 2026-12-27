@@ -125,6 +125,22 @@ class UsersController extends Controller
         return back()->with('status', "Izin granular & limit token untuk {$user->email} berhasil disimpan.");
     }
 
+    public function resetTwoFactor(User $user): RedirectResponse
+    {
+        $user->forceFill([
+            'two_factor_secret' => null,
+            'two_factor_recovery_codes' => null,
+            'two_factor_confirmed_at' => null,
+        ])->save();
+
+        AuditLogService::record('admin_reset_two_factor', [
+            'target_user_id' => $user->id,
+            'email' => $user->email,
+        ]);
+
+        return back()->with('status', "2FA untuk pengguna {$user->email} telah direset.");
+    }
+
     public function destroy(Request $request, User $user): RedirectResponse
     {
         if ($user->id === $request->user()->id) {

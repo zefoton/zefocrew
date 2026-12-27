@@ -1253,4 +1253,131 @@ class ZefoCrewTest extends TestCase
         $this->assertSame('edited@zefoton.com', $user->fresh()->email);
         $this->assertSame('628999888777', $user->fresh()->phone);
     }
+
+    public function test_two_factor_totp_setup_login_challenge_recovery_and_disable(): void
+    {
+        $admin = \App\Models\User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $user = \App\Models\User::factory()->create([
+            'role' => 'user',
+            'is_active' => true,
+            'password' => \Illuminate\Support\Facades\Hash::make('SecretPass123!'),
+        ]);
+
+        $sessionToken = 'test-2fa-session-token-1234';
+        $sessionData = [
+            '_token' => 'test-csrf',
+            'zf_session_token' => $sessionToken,
+            'zf_session_expires_at' => now()->addHours(2)->timestamp,
+        ];
+
+        // 1. Setup 2FA in profile
+        $this->actingAs($user)->withSession($sessionData)
+            ->post("/s/{$sessionToken}/console/profile/two-factor/setup", ['_token' => 'test-csrf'])
+            ->assertRedirect();
+
+        $user->refresh();
+        $this->assertNotEmpty($user->two_factor_secret);
+        $this->assertNull($user->two_factor_confirmed_at);
+        $this->assertFalse($user->hasTwoFactorEnabled());
+
+        // Profile page renders inline SVG QR code while pending
+        $this->actingAs($user)->withSession($sessionData)
+            ->get("/s/{$sessionToken}/console/profile")
+            ->assertStatus(200)
+            ->assertSee('<svg', false);
+
+        // 2. Wrong TOTP code fails confirmation
+        $this->actingAs($user)->withSession($sessionData)
+            ->post("/s/{$sessionToken}/console/profile/two-factor/confirm", [
+                '_token' => 'test-csrf',
+                'code' => '000000',
+            ])->assertSessionHasErrors('code');
+        $this->assertFalse($user->fresh()->hasTwoFactorEnabled());
+
+        // 3. Valid TOTP code activates 2FA & generates 8 recovery codes
+        $totp = app(\App\Services\TotpService::class);
+        $setupCode = $totp->getCode((string) $user->two_factor_secret, (int) floor(time() / 30));
+
+        $this->actingAs($user)->withSession($sessionData)
+            ->post("/s/{$sessionToken}/console/profile/two-factor/confirm", [
+                '_token' => 'test-csrf',
+                'code' => $setupCode,
+            ])->assertRedirect()->assertSessionHas('recovery_codes_once');
+
+        $user->refresh();
+        $this->assertTrue($user->hasTwoFactorEnabled());
+        $this->assertCount(8, $user->two_factor_recovery_codes);
+
+        // Logout before testing login flow
+        \Illuminate\Support\Facades\Auth::logout();
+
+        // 4. Login with valid email + password redirects directly to 2FA challenge page
+        $entranceToken = 'zf-ent-2fa-test-token';
+        $loginResp = $this->withSession(['_token' => 'test-csrf', 'zf_entrance_token' => $entranceToken])
+            ->post("/login/{$entranceToken}", [
+                '_token' => 'test-csrf',
+                'email' => $user->email,
+                'password' => 'SecretPass123!',
+            ]);
+        $loginResp->assertRedirect("/login/{$entranceToken}/two-factor");
+        $loginResp->assertSessionHas('zf_2fa_user_id', $user->id);
+        $this->assertGuest();
+
+        $pending2faSession = [
+            '_token' => 'test-csrf',
+            'zf_entrance_token' => $entranceToken,
+            'zf_2fa_user_id' => $user->id,
+            'zf_2fa_expires_at' => now()->addMinutes(10)->timestamp,
+        ];
+
+        $this->withSession($pending2faSession)
+            ->get("/login/{$entranceToken}/two-factor")
+            ->assertStatus(200)
+            ->assertSee('Masukkan Kode TOTP');
+
+        // 5. Wrong 2FA code rejects login
+        $this->withSession($pending2faSession)->post("/login/{$entranceToken}/two-factor", [
+            '_token' => 'test-csrf',
+            'code' => '999999',
+        ])->assertSessionHasErrors('code');
+        $this->assertGuest();
+
+        // 6. Valid TOTP code completes login and enters console
+        $loginCode = $totp->getCode((string) $user->two_factor_secret, ((int) floor(time() / 30)) + 1);
+        $verifyResp = $this->withSession($pending2faSession)->post("/login/{$entranceToken}/two-factor", [
+            '_token' => 'test-csrf',
+            'code' => $loginCode,
+        ]);
+        $verifyResp->assertRedirect();
+        $this->assertAuthenticatedAs($user);
+
+        // 7. Recovery code also works once and is consumed
+        \Illuminate\Support\Facades\Auth::logout();
+        $firstRecovery = $user->two_factor_recovery_codes[0];
+        $entrance2 = 'zf-ent-2fa-test-token-2';
+        $this->withSession(['_token' => 'test-csrf', 'zf_entrance_token' => $entrance2])
+            ->post("/login/{$entrance2}", [
+                '_token' => 'test-csrf',
+                'email' => $user->email,
+                'password' => 'SecretPass123!',
+            ])->assertRedirect("/login/{$entrance2}/two-factor");
+
+        $this->withSession([
+            '_token' => 'test-csrf',
+            'zf_entrance_token' => $entrance2,
+            'zf_2fa_user_id' => $user->id,
+            'zf_2fa_expires_at' => now()->addMinutes(10)->timestamp,
+        ])->post("/login/{$entrance2}/two-factor", [
+            '_token' => 'test-csrf',
+            'code' => $firstRecovery,
+        ])->assertRedirect();
+        $this->assertAuthenticatedAs($user);
+        $this->assertCount(7, $user->fresh()->two_factor_recovery_codes);
+
+        // 8. Admin can reset user's 2FA
+        $this->actingAs($admin)->withSession($sessionData)
+            ->post("/s/{$sessionToken}/console/users/{$user->id}/reset-two-factor", ['_token' => 'test-csrf'])
+            ->assertRedirect();
+        $this->assertFalse($user->fresh()->hasTwoFactorEnabled());
+    }
 }

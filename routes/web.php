@@ -44,6 +44,8 @@ Route::get('/', function (Request $request) {
 // Secret Login Entrance (invalid or missing entranceToken -> 404)
 Route::get('/login/{entranceToken}', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login/{entranceToken}', [AuthController::class, 'login'])->middleware('throttle:10,1')->name('login.post');
+Route::get('/login/{entranceToken}/two-factor', [AuthController::class, 'showTwoFactor'])->name('login.two-factor');
+Route::post('/login/{entranceToken}/two-factor', [AuthController::class, 'verifyTwoFactor'])->middleware('throttle:10,1')->name('login.two-factor.verify');
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
 // Session-token-protected Console (invalid or expired sessionToken -> 404)
@@ -139,6 +141,7 @@ Route::middleware(['auth', 'session.token'])
             Route::post('/users', [UsersController::class, 'store'])->name('users.store');
             Route::patch('/users/{user}', [UsersController::class, 'update'])->name('users.update');
             Route::patch('/users/{user}/permissions', [UsersController::class, 'updatePermissions'])->name('users.permissions');
+            Route::post('/users/{user}/reset-two-factor', [UsersController::class, 'resetTwoFactor'])->name('users.reset-two-factor');
             Route::delete('/users/{user}', [UsersController::class, 'destroy'])->name('users.destroy');
         });
 
@@ -146,6 +149,10 @@ Route::middleware(['auth', 'session.token'])
         Route::get('/profile', [ProfileController::class, 'index'])->name('profile');
         Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
         Route::patch('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
+        Route::post('/profile/two-factor/setup', [ProfileController::class, 'setupTwoFactor'])->name('profile.two-factor.setup');
+        Route::post('/profile/two-factor/confirm', [ProfileController::class, 'confirmTwoFactor'])->name('profile.two-factor.confirm');
+        Route::post('/profile/two-factor/recovery-codes', [ProfileController::class, 'regenerateRecoveryCodes'])->name('profile.two-factor.recovery');
+        Route::delete('/profile/two-factor', [ProfileController::class, 'disableTwoFactor'])->name('profile.two-factor.disable');
 
         // Settings (system tabs & mutations admin only)
         Route::middleware('role:admin')->group(function () {
