@@ -189,4 +189,6 @@ Suite pengujian mencakup autentikasi & session token, webhook signature & dedupl
 
 ## Lisensi & Merek
 
-Kode sumber aplikasi ini dirilis untuk penggunaan dan pengembangan **Your AI Workspace**. Nama dan aset logo **Zefoton** adalah milik **Zefoton Technologies** — apabila Anda melakukan fork atau distribusi ulang untuk produk sendiri, silakan ganti logo default melalui `public/images/zefoton-icon-white.png` dan sesuaikan identitas workspace Anda.
+Kode sumber aplikasi ini dirilis di bawah lisensi **GNU Affero General Public License v3.0 (AGPL-3.0)** — lihat berkas [LICENSE](LICENSE) untuk ketentuan lengkapnya.
+
+Nama dan aset logo **Zefoton** adalah milik **Zefoton Technologies** — apabila Anda melakukan fork atau distribusi ulang untuk produk sendiri, silakan ganti logo default melalui `public/images/zefoton-icon-white.png` dan sesuaikan identitas workspace Anda.
