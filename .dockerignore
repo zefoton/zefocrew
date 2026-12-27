@@ -1,0 +1,5 @@
+.git
+node_modules
+storage/logs/*.log
+storage/app/backups/*
+.env
