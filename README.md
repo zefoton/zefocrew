@@ -82,7 +82,7 @@ ZefoCrew berjalan menggunakan 8 container Docker dengan pembatasan CPU & RAM ser
 ## Instalasi Cepat (Fresh Install)
 
 ```bash
-git clone git@gitlab.com:zefoton/zefocrew.git
+git clone https://github.com/zefoton/zefocrew.git
 cd zefocrew
 chmod +x start.sh stop.sh update.sh test.sh
 ./start.sh
