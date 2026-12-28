@@ -55,10 +55,15 @@
                         <span class="rounded-full px-2.5 py-0.5 font-mono text-[10px] {{ $s->is_active ? 'bg-[#00B67A]/15 text-[var(--zf-ok)]' : 'bg-[#6E737D]/20 text-[var(--zf-dim)]' }}">
                             {{ $s->is_active ? 'AKTIF' : 'NONAKTIF' }}
                         </span>
+                        @if ($s->target_id)
+                            <span class="rounded-full bg-[#3B5BFF]/10 border border-[#3B5BFF]/30 px-2.5 py-0.5 font-mono text-[10px] text-[#9EB2FF]">
+                                Grup: {{ $s->target_id }}{{ $s->assistant ? ' · ' . $s->assistant->name : '' }}
+                            </span>
+                        @endif
                     </div>
                     <p class="text-[12px] text-[var(--zf-muted)] break-words">{{ $s->prompt }}</p>
                     <p class="text-[11px] font-mono text-[var(--zf-dim)]">
-                        Terakhir jalan: {{ $s->last_run_at?->timezone('Asia/Jakarta')->format('d M Y H:i') ?? 'Belum pernah' }}
+                        Terakhir jalan: {{ $s->last_run_at?->timezone($sysTz)->format('d M Y H:i') ?? 'Belum pernah' }}
                     </p>
                 </div>
 

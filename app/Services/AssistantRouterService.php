@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
 use App\Models\Assistant;
 use App\Models\Schedule;
 use App\Models\Task;
 use Cron\CronExpression;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
 class AssistantRouterService
@@ -156,7 +158,7 @@ class AssistantRouterService
                 return 'Akses ditolak: hanya nomor atau ID yang terdaftar di whitelist pengaturan global channel yang diizinkan membuat atau mengelola Jobs/Cron melalui Assistant.';
             }
 
-            return $this->handleScheduleSlashCommand(trim((string) ($jm[1] ?? '')), $assistant, (string) $senderId);
+            return $this->handleScheduleSlashCommand(trim((string) ($jm[1] ?? '')), $assistant, (string) $senderId, $groupId);
         }
 
         // 2. Natural-language job/cron intent from non-globally-whitelisted sender -> deny immediately
@@ -181,11 +183,16 @@ class AssistantRouterService
         $mcpContext = app(McpService::class)->summarizeToolsForPrompt($mcpServers);
         $internetContext = $this->gatherInternetContext($assistant, $body, $mcpServers);
 
+        $tz = AppSetting::getSystemTimezone();
+        $nowFormatted = Carbon::now($tz)->format('l, d F Y H:i');
+
         $scheduleRule = $isGlobalAllowed
-            ? "\n- Jika pengguna meminta membuat jadwal rutin/job/cron baru, sertakan tepat satu baris aksi di akhir jawabanmu dengan format:\n"
-              . "  [[ZEFO_SCHEDULE_CREATE:{\"name\":\"Nama Singkat\",\"cron\":\"0 8 * * *\",\"prompt\":\"Instruksi yang dijalankan saat jadwal aktif\",\"run_once\":false}]]\n"
-              . "  Set \"run_once\":true jika pengguna meminta hanya jalan 1 kali / sekali saja, atau false jika berulang. Pastikan cron valid 5 field (zona waktu WIB)."
-            : "\n- Pengirim ini TIDAK memiliki izin untuk membuat/mengubah/menghapus Jobs/Cron. Jika diminta, tolak dengan sopan dan jelaskan bahwa hanya nomor/ID whitelist pengaturan global yang berhak.";
+            ? "\n- Waktu sistem saat ini: {$nowFormatted} ({$tz}).\n"
+              . "- Jika pengguna meminta membuat jadwal rutin/job/cron baru, sertakan tepat satu baris aksi di akhir jawabanmu dengan format:\n"
+              . "  [[ZEFO_SCHEDULE_CREATE:{\"name\":\"Nama Singkat\",\"cron\":\"0 8 29 12 *\",\"prompt\":\"Instruksi yang dijalankan saat jadwal aktif\",\"run_once\":false}]]\n"
+              . "  Set \"run_once\":true jika pengguna meminta hanya jalan 1 kali / sekali saja, atau false jika berulang. Jika jam tidak disebutkan, gunakan jam 08:00 (0 8 ...). Pastikan cron valid 5 field (zona waktu {$tz})."
+            : "\n- Waktu sistem saat ini: {$nowFormatted} ({$tz}).\n"
+              . "- Pengirim ini TIDAK memiliki izin untuk membuat/mengubah/menghapus Jobs/Cron. Jika diminta, tolak dengan sopan dan jelaskan bahwa hanya nomor/ID whitelist pengaturan global yang berhak.";
 
         $systemPrompt = "Kamu adalah {$assistant->name}, berperan sebagai {$assistant->role_title}.\n"
             . "Sifat & Karaktermu:\n" . ($assistant->personality ?: 'Ramah, ringkas, membantu, dan profesional.')
@@ -266,7 +273,7 @@ class AssistantRouterService
             if ($isGlobalAllowed) {
                 $cleanReply = $this->cleanChatFormatting((string) preg_replace('/\[\[ZEFO_SCHEDULE_CREATE:\{.*?\}\]\]/s', '', $rawReply));
                 if (preg_match('/\[\[ZEFO_SCHEDULE_CREATE:(\{.*?\})\]\]/s', $rawReply, $schedMatch)) {
-                    $cleanReply = $this->extractAndPersistScheduleAction($cleanReply . "\n[[ZEFO_SCHEDULE_CREATE:{$schedMatch[1]}]]", $assistant, (string) $senderId);
+                    $cleanReply = $this->extractAndPersistScheduleAction($cleanReply . "\n[[ZEFO_SCHEDULE_CREATE:{$schedMatch[1]}]]", $assistant, (string) $senderId, $groupId);
                 }
             } else {
                 $cleanReply = $this->cleanChatFormatting((string) preg_replace('/\[\[ZEFO_SCHEDULE_CREATE:.*?\]\]/s', '', $rawReply));
@@ -381,7 +388,7 @@ class AssistantRouterService
         );
     }
 
-    private function handleScheduleSlashCommand(string $arg, Assistant $assistant, string $senderId): string
+    private function handleScheduleSlashCommand(string $arg, Assistant $assistant, string $senderId, ?string $groupId = null): string
     {
         if ($arg === '' || strtolower($arg) === 'list') {
             $schedules = Schedule::orderBy('id')->get();
@@ -438,6 +445,9 @@ class AssistantRouterService
                 'type' => $runOnce ? 'once' : 'custom_cron',
                 'cron_expression' => $cron,
                 'prompt' => $prompt,
+                'assistant_id' => $groupId ? $assistant->id : null,
+                'target_channel' => $groupId ? $assistant->channel : null,
+                'target_id' => $groupId ?: null,
                 'run_once' => $runOnce,
                 'is_active' => true,
             ]);
@@ -458,7 +468,7 @@ class AssistantRouterService
         return 'Format: /jadwal list | /jadwal tambah <cron> | <nama> | <prompt> | /jadwal sekali <cron> | <nama> | <prompt> | /jadwal aktif <id> | /jadwal mati <id> | /jadwal hapus <id>';
     }
 
-    private function extractAndPersistScheduleAction(string $reply, Assistant $assistant, string $senderId): string
+    private function extractAndPersistScheduleAction(string $reply, Assistant $assistant, string $senderId, ?string $groupId = null): string
     {
         if (! preg_match('/\[\[ZEFO_SCHEDULE_CREATE:(\{.*?\})\]\]/s', $reply, $m)) {
             return $reply;
@@ -485,6 +495,9 @@ class AssistantRouterService
             'type' => $runOnce ? 'once' : 'custom_cron',
             'cron_expression' => $cron,
             'prompt' => $prompt,
+            'assistant_id' => $groupId ? $assistant->id : null,
+            'target_channel' => $groupId ? $assistant->channel : null,
+            'target_id' => $groupId ?: null,
             'run_once' => $runOnce,
             'is_active' => true,
         ]);
@@ -494,11 +507,13 @@ class AssistantRouterService
             'schedule_id' => $schedule->id,
             'cron' => $cron,
             'run_once' => $runOnce,
+            'target_id' => $groupId,
             'sender_id' => $senderId,
         ]);
 
         $modeTxt = $runOnce ? ' · sekali jalan 1x' : ' · berulang';
-        $note = "Jadwal #{$schedule->id} ({$schedule->name}) tersimpan dengan cron [{$schedule->cron_expression}]{$modeTxt}.";
+        $targetTxt = $groupId ? " · kirim ke grup {$groupId}" : '';
+        $note = "Jadwal #{$schedule->id} ({$schedule->name}) tersimpan dengan cron [{$schedule->cron_expression}]{$modeTxt}{$targetTxt}.";
 
         return $cleanReply !== '' ? "{$cleanReply}\n\n{$note}" : $note;
     }

@@ -63,6 +63,8 @@ class SettingsController extends Controller
             'googleConfigured' => $tab === 'google' ? $google->isConfigured() : false,
             'googleConn' => $tab === 'google' ? $google->getConnection() : null,
             'googleScopes' => GoogleWorkspaceService::AVAILABLE_SCOPES,
+            'timezones' => AppSetting::TIMEZONES,
+            'currentTimezone' => AppSetting::getSystemTimezone(),
             'googleRedirectUri' => route('google.oauth.callback'),
         ]);
     }
@@ -90,6 +92,7 @@ class SettingsController extends Controller
     {
         $validated = $request->validate([
             'daily_token_limit' => ['required', 'integer', 'min:1000', 'max:100000000'],
+            'timezone' => ['nullable', Rule::in(array_keys(AppSetting::TIMEZONES))],
             'require_manual_approval' => ['nullable', 'boolean'],
             'scrub_secrets' => ['nullable', 'boolean'],
         ]);
@@ -100,8 +103,12 @@ class SettingsController extends Controller
             'scrub_secrets' => $request->boolean('scrub_secrets'),
         ]);
 
+        if (! empty($validated['timezone'])) {
+            AppSetting::setValue('app_timezone', $validated['timezone']);
+        }
+
         return redirect()->route('console.settings', ['tab' => 'security'])
-            ->with('status', 'Pengaturan keamanan & batas token disimpan.');
+            ->with('status', 'Pengaturan keamanan, zona waktu, & batas token disimpan.');
     }
 
     public function probeProvider(Request $request, ProviderService $providerService): JsonResponse

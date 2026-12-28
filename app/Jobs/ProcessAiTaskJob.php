@@ -3,9 +3,11 @@
 namespace App\Jobs;
 
 use App\Exceptions\TokenBudgetExceededException;
+use App\Models\Assistant;
 use App\Models\Task;
 use App\Services\AgentOrchestratorService;
 use App\Services\GowaService;
+use App\Services\TelegramService;
 use App\Services\TokenBudgetService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -65,7 +67,7 @@ class ProcessAiTaskJob implements ShouldQueue
                 $message .= "\n\n---\nCatatan Review: {$completed->review_notes}";
             }
 
-            $gowa->sendToOwner($message, ['task_number' => $completed->task_number]);
+            $this->deliverResult($completed, $message, $gowa);
 
             if ($tokenBudget->claimDailyWarningIfNeeded()) {
                 $gowa->sendToOwner(sprintf(
@@ -86,5 +88,42 @@ class ProcessAiTaskJob implements ShouldQueue
 
             throw $e;
         }
+    }
+
+    private function deliverResult(Task $task, string $message, GowaService $gowa): void
+    {
+        if (! empty($task->target_id)) {
+            $channel = $task->target_channel ?: 'whatsapp';
+            $allowed = true;
+
+            if ($task->assistant_id) {
+                $assistant = Assistant::find($task->assistant_id);
+                if ($assistant && $assistant->parsedWhitelist() !== []) {
+                    $normalizedTarget = strtolower(trim((string) $task->target_id));
+                    $allowed = collect($assistant->parsedWhitelist())
+                        ->contains(fn ($entry) => strtolower(trim((string) $entry)) === $normalizedTarget);
+                }
+            }
+
+            if ($allowed) {
+                if ($channel === 'telegram') {
+                    app(TelegramService::class)->sendMessage($task->target_id, $message, [
+                        'task_number' => $task->task_number,
+                        'assistant_id' => $task->assistant_id,
+                        'group_id' => $task->target_id,
+                    ]);
+                    return;
+                }
+
+                $gowa->sendMessage($task->target_id, $message, [
+                    'task_number' => $task->task_number,
+                    'assistant_id' => $task->assistant_id,
+                    'group_id' => $task->target_id,
+                ]);
+                return;
+            }
+        }
+
+        $gowa->sendToOwner($message, ['task_number' => $task->task_number]);
     }
 }

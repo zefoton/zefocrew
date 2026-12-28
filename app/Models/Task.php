@@ -11,6 +11,9 @@ class Task extends Model
         'task_number',
         'command_type',
         'division',
+        'assistant_id',
+        'target_channel',
+        'target_id',
         'title',
         'prompt',
         'status',
@@ -22,6 +25,7 @@ class Task extends Model
     ];
 
     protected $casts = [
+        'assistant_id' => 'integer',
         'deadline_at' => 'datetime',
         'steps_used' => 'integer',
         'max_steps' => 'integer',

@@ -187,7 +187,47 @@
                 <div class="flex items-center gap-3 text-[11px] font-mono">
                     @php
                         $expiresAtTs = (int) session('zf_session_expires_at', now()->addHours(2)->timestamp);
+                        $sysTz = \App\Models\AppSetting::getSystemTimezone();
+                        $tzShort = match ($sysTz) {
+                            'Asia/Jakarta' => 'WIB',
+                            'Asia/Makassar' => 'WITA',
+                            'Asia/Jayapura' => 'WIT',
+                            'UTC' => 'UTC',
+                            default => $sysTz,
+                        };
                     @endphp
+                    <div x-data="{
+                            tz: @js($sysTz),
+                            tzLabel: @js($tzShort),
+                            clock: '--:--:--',
+                            dateStr: '',
+                            init() {
+                                this.updateClock();
+                                setInterval(() => this.updateClock(), 1000);
+                            },
+                            updateClock() {
+                                const now = new Date();
+                                this.clock = new Intl.DateTimeFormat('id-ID', {
+                                    timeZone: this.tz,
+                                    hour: '2-digit',
+                                    minute: '2-digit',
+                                    second: '2-digit',
+                                    hour12: false
+                                }).format(now).replace(/\./g, ':');
+                                this.dateStr = new Intl.DateTimeFormat('id-ID', {
+                                    timeZone: this.tz,
+                                    day: '2-digit',
+                                    month: 'short'
+                                }).format(now);
+                            }
+                        }"
+                         title="Waktu Sistem ({{ $sysTz }})"
+                         class="hidden md:inline-flex items-center gap-2 rounded-full bg-[var(--zf-surface)] border border-[var(--zf-border)] px-3 py-1 text-[var(--zf-muted)]">
+                        <span class="h-1.5 w-1.5 rounded-full bg-[#00B67A]"></span>
+                        <span x-text="dateStr" class="text-[var(--zf-dim)]"></span>
+                        <strong x-text="clock" class="text-white tabular-nums"></strong>
+                        <span x-text="tzLabel" class="text-[#9EB2FF]"></span>
+                    </div>
                     <button type="button"
                             @click="extendModalOpen = true"
                             x-data="{

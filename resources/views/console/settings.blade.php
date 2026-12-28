@@ -38,6 +38,11 @@
                         <input type="number" name="daily_token_limit" value="{{ $securitySettings['daily_token_limit'] ?? 2000000 }}" required
                                class="w-full rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] px-3.5 py-2.5 text-[13px] font-mono text-white">
                     </div>
+                    <div class="space-y-1.5">
+                        <label class="block text-[12px] font-mono text-[var(--zf-muted)]">Zona Waktu Sistem (Default UTC+7 Asia/Jakarta)</label>
+                        <x-zf-select name="timezone" :options="$timezones" :value="$currentTimezone" />
+                        <p class="text-[11px] text-[var(--zf-dim)]">Dipakai untuk jam realtime di navbar, eksekusi Jobs/Cron, dan briefing otomatis.</p>
+                    </div>
                     @foreach ([['require_manual_approval', 'Wajib Approval Manual untuk Aksi AI'], ['scrub_secrets', 'Sensor Otomatis API Key & Password sebelum dikirim ke AI']] as [$k, $lbl])
                         @php $on = (bool) ($securitySettings[$k] ?? true); @endphp
                         <div x-data="{ on: {{ $on ? 'true' : 'false' }} }" class="flex items-center justify-between rounded-[14px] bg-[var(--zf-surface)] border border-[var(--zf-border)] p-4">

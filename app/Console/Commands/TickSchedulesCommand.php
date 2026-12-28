@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Jobs\ProcessAiTaskJob;
+use App\Models\AppSetting;
 use App\Models\Approval;
 use App\Models\Lead;
 use App\Models\Schedule as ScheduleModel;
@@ -22,7 +23,8 @@ class TickSchedulesCommand extends Command
 
     public function handle(GowaService $gowa): int
     {
-        $now = Carbon::now('Asia/Jakarta');
+        $tz = AppSetting::getSystemTimezone();
+        $now = Carbon::now($tz);
 
         // 1. Expire pending approvals past 24h
         Approval::where('status', 'pending')
@@ -37,12 +39,15 @@ class TickSchedulesCommand extends Command
             }
 
             $cron = new CronExpression($schedule->cron_expression);
-            $lastRun = $schedule->last_run_at?->timezone('Asia/Jakarta');
+            $lastRun = $schedule->last_run_at?->timezone($tz);
             if ($cron->isDue($now) && (! $lastRun || $lastRun->format('Y-m-d H:i') !== $now->format('Y-m-d H:i'))) {
                 $task = Task::create([
                     'task_number' => 'ZF-' . strtoupper(Str::random(5)),
                     'command_type' => 'jadwal',
                     'division' => 'router',
+                    'assistant_id' => $schedule->assistant_id,
+                    'target_channel' => $schedule->target_channel,
+                    'target_id' => $schedule->target_id,
                     'title' => $schedule->name,
                     'prompt' => $schedule->prompt,
                     'status' => 'queued',

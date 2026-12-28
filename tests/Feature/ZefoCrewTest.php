@@ -1508,4 +1508,115 @@ class ZefoCrewTest extends TestCase
             ->assertRedirect();
         $this->assertTrue($once->fresh()->is_active);
     }
+
+    public function test_timezone_setting_and_assistant_group_schedule_delivery(): void
+    {
+        $this->assertSame('Asia/Jakarta', \App\Models\AppSetting::getSystemTimezone());
+
+        $admin = \App\Models\User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $sessionToken = 'test-tz-session-token';
+        $sessionData = [
+            '_token' => 'test-csrf',
+            'zf_session_token' => $sessionToken,
+            'zf_session_expires_at' => now()->addHours(2)->timestamp,
+        ];
+
+        // 1. Admin updates system timezone to Asia/Makassar
+        $this->actingAs($admin)->withSession($sessionData)
+            ->post("/s/{$sessionToken}/console/settings/security", [
+                '_token' => 'test-csrf',
+                'daily_token_limit' => 2000000,
+                'timezone' => 'Asia/Makassar',
+            ])->assertRedirect();
+
+        $this->assertSame('Asia/Makassar', \App\Models\AppSetting::getSystemTimezone());
+
+        // Navbar renders realtime clock with WITA / Asia/Makassar
+        $this->actingAs($admin)->withSession($sessionData)
+            ->get("/s/{$sessionToken}/console")
+            ->assertStatus(200)
+            ->assertSee('Asia/Makassar')
+            ->assertSee('WITA');
+
+        // 2. Schedule created via Assistant in group delivers result back to that group
+        $provider = \App\Models\AiProvider::create([
+            'name' => 'Mock Group AI',
+            'driver' => 'openai',
+            'base_url' => 'https://api.example.com/v1',
+            'api_key' => 'sk-test-group',
+            'is_active' => true,
+        ]);
+        $model = \App\Models\AiModel::create([
+            'provider_id' => $provider->id,
+            'model_id' => 'gpt-group',
+            'display_name' => 'GPT Group',
+            'is_active' => true,
+        ]);
+        \App\Models\ChannelConfig::updateOrCreate(
+            ['channel' => 'whatsapp'],
+            ['config' => ['owner_number' => '628111111111', 'base_url' => 'http://gowa:3000'], 'is_active' => true]
+        );
+        $assistant = \App\Models\Assistant::create([
+            'name' => 'NapikBot',
+            'slug' => 'napikbot',
+            'role_title' => 'Group Assistant',
+            'ai_model_id' => $model->id,
+            'channel' => 'whatsapp',
+            'whitelist_targets' => '1203639999@g.us',
+            'whitelist_senders' => '628111111111',
+            'is_active' => true,
+        ]);
+
+        $router = app(\App\Services\AssistantRouterService::class);
+        $reply = $router->replyAsAssistant(
+            $assistant,
+            '@NapikBot /jadwal sekali 0 8 29 12 * | Pengingat KP | Ingatkan kumpul laporan kerja praktik',
+            'whatsapp:1203639999@g.us',
+            '1203639999@g.us',
+            '628111111111'
+        );
+        $this->assertStringContainsString('sekali jalan (1x)', $reply);
+
+        $schedule = \App\Models\Schedule::where('name', 'Pengingat KP')->firstOrFail();
+        $this->assertSame($assistant->id, $schedule->assistant_id);
+        $this->assertSame('whatsapp', $schedule->target_channel);
+        $this->assertSame('1203639999@g.us', $schedule->target_id);
+
+        // Dispatch task via runNow & process synchronously with fake AI + GOWA
+        \Illuminate\Support\Facades\Http::fake([
+            'https://mock-ai.local/*' => \Illuminate\Support\Facades\Http::response([
+                'choices' => [['message' => ['content' => 'Pengingat: Hari ini batas pengumpulan laporan kerja praktik!']]],
+                'usage' => ['prompt_tokens' => 20, 'completion_tokens' => 15, 'total_tokens' => 35],
+            ], 200),
+            'https://api.example.com/*' => \Illuminate\Support\Facades\Http::response([
+                'choices' => [['message' => ['content' => 'Pengingat: Hari ini batas pengumpulan laporan kerja praktik!']]],
+                'usage' => ['prompt_tokens' => 20, 'completion_tokens' => 15, 'total_tokens' => 35],
+            ], 200),
+            'http://gowa:3000/*' => \Illuminate\Support\Facades\Http::response(['code' => 'SUCCESS'], 200),
+        ]);
+
+        $task = \App\Models\Task::create([
+            'task_number' => 'ZF-GRP01',
+            'command_type' => 'jadwal',
+            'division' => 'router',
+            'assistant_id' => $schedule->assistant_id,
+            'target_channel' => $schedule->target_channel,
+            'target_id' => $schedule->target_id,
+            'title' => $schedule->name,
+            'prompt' => $schedule->prompt,
+            'status' => 'queued',
+        ]);
+
+        app(\App\Jobs\ProcessAiTaskJob::class, ['taskId' => $task->id])->handle(
+            app(\App\Services\AgentOrchestratorService::class),
+            app(\App\Services\TokenBudgetService::class),
+            app(\App\Services\GowaService::class)
+        );
+
+        $this->assertDatabaseHas('messages', [
+            'channel' => 'whatsapp',
+            'direction' => 'out',
+            'recipient_number' => '1203639999@g.us',
+        ]);
+    }
 }

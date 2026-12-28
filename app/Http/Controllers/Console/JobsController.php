@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Console;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\ProcessAiTaskJob;
+use App\Models\AppSetting;
+use App\Models\Assistant;
 use App\Models\Schedule;
 use App\Models\Task;
 use Illuminate\Http\RedirectResponse;
@@ -17,7 +19,9 @@ class JobsController extends Controller
     public function index(): View
     {
         return view('console.jobs', [
-            'schedules' => Schedule::where('is_active', true)->orderBy('id')->get(),
+            'schedules' => Schedule::with('assistant')->where('is_active', true)->orderBy('id')->get(),
+            'assistants' => Assistant::where('is_active', true)->orderBy('name')->get(),
+            'sysTz' => AppSetting::getSystemTimezone(),
             'historyCount' => Schedule::where(function ($q) {
                 $q->where('run_once', true)->orWhere('is_active', false);
             })->count(),
@@ -36,7 +40,7 @@ class JobsController extends Controller
         $search = trim((string) $request->query('q', ''));
         $filter = (string) $request->query('filter', 'all');
 
-        $query = Schedule::query();
+        $query = Schedule::with('assistant');
         if ($filter === 'once') {
             $query->where('run_once', true);
         } elseif ($filter === 'inactive') {
@@ -57,6 +61,7 @@ class JobsController extends Controller
 
         return view('console.jobs-history', [
             'schedules' => $query->orderByDesc('updated_at')->orderByDesc('id')->paginate($perPage)->withQueryString(),
+            'sysTz' => AppSetting::getSystemTimezone(),
             'perPage' => $perPage,
             'search' => $search,
             'filter' => $filter,
@@ -74,6 +79,7 @@ class JobsController extends Controller
             'time' => ['nullable', 'regex:/^\d{2}:\d{2}$/'],
             'day_of_week' => ['nullable', 'integer', 'min:0', 'max:6'],
             'day_of_month' => ['nullable', 'integer', 'min:1', 'max:28'],
+            'target_assistant_id' => ['nullable', 'integer', 'exists:assistants,id'],
             'prompt' => ['required', 'string', 'max:4000'],
         ]);
 
@@ -95,11 +101,19 @@ class JobsController extends Controller
             };
         }
 
+        $targetAssistant = ! empty($validated['target_assistant_id'])
+            ? Assistant::find((int) $validated['target_assistant_id'])
+            : null;
+        $targetGroup = $targetAssistant ? ($targetAssistant->parsedWhitelist()[0] ?? null) : null;
+
         Schedule::create([
             'name' => $validated['name'],
             'type' => $runOnce ? 'once' : ($validated['frequency'] ?? 'daily'),
             'cron_expression' => $cron,
             'prompt' => $validated['prompt'],
+            'assistant_id' => $targetAssistant && $targetGroup ? $targetAssistant->id : null,
+            'target_channel' => $targetAssistant && $targetGroup ? $targetAssistant->channel : null,
+            'target_id' => $targetGroup,
             'run_once' => $runOnce,
             'is_active' => true,
         ]);
@@ -126,6 +140,9 @@ class JobsController extends Controller
             'task_number' => 'ZF-' . strtoupper(Str::random(5)),
             'command_type' => 'jadwal',
             'division' => 'router',
+            'assistant_id' => $schedule->assistant_id,
+            'target_channel' => $schedule->target_channel,
+            'target_id' => $schedule->target_id,
             'title' => $schedule->name,
             'prompt' => $schedule->prompt,
             'status' => 'queued',

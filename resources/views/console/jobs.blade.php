@@ -8,6 +8,13 @@
     $canEdit = auth()->user()->canEditFeature('jobs');
     $freqOpts = ['daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan', 'hourly' => 'Setiap Jam'];
     $modeOpts = ['0' => 'Berulang (Recurring)', '1' => 'Sekali Jalan (1x)'];
+    $targetOpts = ['' => 'Chat Pribadi Pemilik (Default)'];
+    foreach ($assistants as $ast) {
+        $grp = $ast->parsedWhitelist()[0] ?? null;
+        if ($grp) {
+            $targetOpts[(string) $ast->id] = "Grup {$ast->name} ({$grp})";
+        }
+    }
     $dayOpts = ['1' => 'Senin', '2' => 'Selasa', '3' => 'Rabu', '4' => 'Kamis', '5' => 'Jumat', '6' => 'Sabtu', '0' => 'Minggu'];
     $dateOpts = collect(range(1, 28))->mapWithKeys(fn ($d) => [(string) $d => "Tanggal {$d}"])->toArray();
 @endphp
@@ -78,6 +85,10 @@
                     </div>
                 </div>
                 <div class="space-y-1.5">
+                    <label class="block text-[11px] font-mono uppercase text-[var(--zf-dim)]">Kirim Hasil Ke</label>
+                    <x-zf-select name="target_assistant_id" :options="$targetOpts" value="" />
+                </div>
+                <div class="space-y-1.5">
                     <label class="block text-[11px] font-mono uppercase text-[var(--zf-dim)]">Instruksi Prompt</label>
                     <textarea name="prompt" rows="3" required placeholder="Instruksi prompt yang dijalankan..."
                               class="w-full rounded-[12px] bg-[var(--zf-canvas)] border border-[var(--zf-border)] px-3.5 py-2.5 text-[13px] text-white"></textarea>
@@ -105,9 +116,14 @@
                         <span class="rounded-full px-2.5 py-0.5 font-mono text-[10px] {{ $s->is_active ? 'bg-[#00B67A]/15 text-[var(--zf-ok)]' : 'bg-[#6E737D]/20 text-[var(--zf-dim)]' }}">
                             {{ $s->is_active ? 'AKTIF' : 'NONAKTIF' }}
                         </span>
+                        @if ($s->target_id)
+                            <span class="rounded-full bg-[#3B5BFF]/10 border border-[#3B5BFF]/30 px-2.5 py-0.5 font-mono text-[10px] text-[#9EB2FF]">
+                                Grup: {{ $s->target_id }}{{ $s->assistant ? ' · ' . $s->assistant->name : '' }}
+                            </span>
+                        @endif
                     </div>
                     <p class="text-[12px] text-[var(--zf-muted)]">{{ $s->prompt }}</p>
-                    <p class="text-[11px] font-mono text-[var(--zf-dim)]">Terakhir jalan: {{ $s->last_run_at?->timezone('Asia/Jakarta')->format('d M Y H:i') ?? 'Belum pernah' }}</p>
+                    <p class="text-[11px] font-mono text-[var(--zf-dim)]">Terakhir jalan: {{ $s->last_run_at?->timezone($sysTz)->format('d M Y H:i') ?? 'Belum pernah' }}</p>
                 </div>
                 @if ($canEdit)
                     <div class="flex items-center gap-2 shrink-0">
