@@ -207,7 +207,7 @@ class ConsoleController extends Controller
             'dailyUsage' => $tokenBudget->getDailyUsage(),
             'dailyLimit' => $tokenBudget->getDailyLimit(),
             'usagePercent' => $tokenBudget->getUsagePercent(),
-            'tasks' => Task::with(['reviews', 'runs'])->latest()->limit(8)->get(),
+            'tasks' => Task::with(['reviews', 'runs'])->latest()->limit(4)->get(),
             'approvals' => Approval::where('status', 'pending')->latest()->limit(5)->get(),
             'schedulesCount' => Schedule::where('is_active', true)->count(),
             'providersCount' => AiProvider::where('is_active', true)->count(),

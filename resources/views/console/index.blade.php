@@ -98,10 +98,10 @@
     </div>
 </div>
 
-<!-- Row 2: Interactive Token Usage Chart + Model/Division Donut -->
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+<!-- Row 2: Interactive Token Usage Chart + Model/Division Donut (Full-Width Clean Stack) -->
+<div class="grid grid-cols-1 gap-6">
     <!-- Interactive Usage Bar Chart -->
-    <div class="lg:col-span-8 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
+    <div class="min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
          x-data='{
             allDays: @json($usageSeries30d),
             windowDays: 14,
@@ -221,7 +221,7 @@
     </div>
 
     <!-- Interactive Donut Chart: Per Model & Per Division -->
-    <div class="lg:col-span-4 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
+    <div class="min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
          x-data='{
             tab: "model",
             models: @json($byModel),
@@ -315,10 +315,10 @@
     </div>
 </div>
 
-<!-- Row 3: Channel Traffic (Equal Height) + Task Status & Ecosystem -->
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+<!-- Row 3: Channel Traffic + Task Status & Ecosystem (Full-Width Clean Stack) -->
+<div class="grid grid-cols-1 gap-6">
     <!-- Channel Traffic Chart (7 Days) -->
-    <div class="lg:col-span-6 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
+    <div class="min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
          x-data='{
             days: @json($messageSeries7d),
             channel: "all",
@@ -388,7 +388,7 @@
     </div>
 
     <!-- Task Status & Workspace Inventory -->
-    <div class="lg:col-span-6 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-5">
+    <div class="min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-5">
         <div class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h2 class="font-display font-bold text-[17px] text-white">Status Tugas &amp; Ekosistem</h2>
@@ -484,19 +484,18 @@
     </div>
 @endif
 
-<!-- Row 5: Live Tasks & Pending Approvals (Clean Equal-Height Alignment) -->
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-    <div class="lg:col-span-7 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col space-y-4"
+<!-- Row 5: Live Tasks (Ringkas) & Pending Approvals (Full-Width Clean Stack) -->
+<div class="grid grid-cols-1 gap-6">
+    <div class="min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col space-y-4"
          x-data="{ statusFilter: 'all' }">
         <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 class="font-display font-bold text-[16px] text-white">Live Tasks &amp; Cross-Review</h2>
+            <h2 class="font-display font-bold text-[16px] text-white">Live Tasks &amp; Cross-Review (Terbaru)</h2>
             <div class="flex flex-wrap items-center gap-1.5">
                 @foreach (['all' => 'Semua', 'completed' => 'Selesai', 'running' => 'Berjalan', 'failed' => 'Gagal'] as $fKey => $fLabel)
                     <button type="button" @click="statusFilter = '{{ $fKey }}'"
                             :class="statusFilter === '{{ $fKey }}' ? 'bg-[var(--zf-accent)] text-white' : 'bg-[var(--zf-surface)] text-[var(--zf-muted)]'"
                             class="px-2.5 py-1 rounded-full font-mono text-[10px] transition cursor-pointer">{{ $fLabel }}</button>
                 @endforeach
-                <a href="{{ route('console.tasks') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline ml-2">Semua →</a>
             </div>
         </div>
         <div class="space-y-2.5 flex-1">
@@ -515,9 +514,15 @@
                 </div>
             @endforelse
         </div>
+        <div class="pt-2 border-t border-[var(--zf-divider)] flex justify-end">
+            <a href="{{ route('console.tasks') }}"
+               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--zf-surface)] hover:bg-[var(--zf-subtle)] border border-[var(--zf-border)] text-[12px] font-mono text-[#9EB2FF] hover:text-white transition">
+                <span>Lihat Halaman Tugas &amp; Review Lengkap →</span>
+            </a>
+        </div>
     </div>
 
-    <div class="lg:col-span-5 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col space-y-4">
+    <div class="min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col space-y-4">
         <div class="flex items-center justify-between">
             <h2 class="font-display font-bold text-[16px] text-white">Persetujuan Tertunda</h2>
             <a href="{{ route('console.inbox') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline">Semua →</a>
