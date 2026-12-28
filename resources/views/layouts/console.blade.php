@@ -225,7 +225,7 @@
                 </div>
             </header>
 
-            <main class="{{ $isLocked ? 'flex-1 min-h-0 flex flex-col overflow-hidden p-4 w-full ' . ($isWaWeb ? '' : 'max-w-[1360px] mx-auto gap-3') : 'flex-1 p-6 max-w-[1360px] w-full mx-auto space-y-6' }}">
+            <main class="{{ $isLocked ? 'flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden p-4 w-full ' . ($isWaWeb ? '' : 'max-w-[1360px] mx-auto gap-3') : 'flex-1 min-w-0 p-4 sm:p-6 max-w-[1360px] w-full mx-auto space-y-6' }}">
                 @if (session('status'))
                     <div class="rounded-[14px] bg-[#00B67A]/15 border border-[#00B67A]/40 px-4 py-3 text-[13px] text-[#6EE7B7]">
                         {{ session('status') }}

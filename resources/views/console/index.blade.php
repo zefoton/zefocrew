@@ -99,9 +99,9 @@
 </div>
 
 <!-- Row 2: Interactive Token Usage Chart + Model/Division Donut -->
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
     <!-- Interactive Usage Bar Chart -->
-    <div class="lg:col-span-8 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 flex flex-col justify-between space-y-4"
+    <div class="xl:col-span-8 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
          x-data='{
             allDays: @json($usageSeries30d),
             windowDays: 14,
@@ -221,7 +221,7 @@
     </div>
 
     <!-- Interactive Donut Chart: Per Model & Per Division -->
-    <div class="lg:col-span-4 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 flex flex-col justify-between space-y-4"
+    <div class="xl:col-span-4 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
          x-data='{
             tab: "model",
             models: @json($byModel),
@@ -316,9 +316,9 @@
 </div>
 
 <!-- Row 3: Channel Traffic (Equal Height) + Task Status & Ecosystem -->
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
     <!-- Channel Traffic Chart (7 Days) -->
-    <div class="lg:col-span-6 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 flex flex-col justify-between space-y-4"
+    <div class="xl:col-span-6 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
          x-data='{
             days: @json($messageSeries7d),
             channel: "all",
@@ -363,34 +363,36 @@
             </div>
         </div>
 
-        <div class="space-y-2">
-            <div class="h-44 flex items-end gap-2 sm:gap-3 pt-2 border-b border-[var(--zf-divider)]" @mouseleave="hovered = null">
-                <template x-for="(d, idx) in days" :key="d.date">
-                    <div class="flex-1 h-full flex flex-col justify-end items-center cursor-pointer"
-                         @mouseenter="hovered = idx" @click="hovered = idx">
-                        <div class="w-full h-full flex items-end justify-center gap-1">
-                            <div class="w-2.5 sm:w-3 rounded-t-[4px] bg-[#3B5BFF] transition-all"
-                                 :style="'height: ' + Math.max(4, Math.round((valIn(d) / maxMsg) * 100)) + '%'"></div>
-                            <div class="w-2.5 sm:w-3 rounded-t-[4px] bg-[#00B67A] transition-all"
-                                 :style="'height: ' + Math.max(4, Math.round((valOut(d) / maxMsg) * 100)) + '%'"></div>
+        <div class="overflow-x-auto pb-1">
+            <div class="min-w-[300px] space-y-2">
+                <div class="h-44 flex items-end gap-2 sm:gap-3 pt-2 border-b border-[var(--zf-divider)]" @mouseleave="hovered = null">
+                    <template x-for="(d, idx) in days" :key="d.date">
+                        <div class="flex-1 h-full flex flex-col justify-end items-center cursor-pointer"
+                             @mouseenter="hovered = idx" @click="hovered = idx">
+                            <div class="w-full h-full flex items-end justify-center gap-1">
+                                <div class="w-2.5 sm:w-3 rounded-t-[4px] bg-[#3B5BFF] transition-all"
+                                     :style="'height: ' + Math.max(4, Math.round((valIn(d) / maxMsg) * 100)) + '%'"></div>
+                                <div class="w-2.5 sm:w-3 rounded-t-[4px] bg-[#00B67A] transition-all"
+                                     :style="'height: ' + Math.max(4, Math.round((valOut(d) / maxMsg) * 100)) + '%'"></div>
+                            </div>
                         </div>
-                    </div>
-                </template>
-            </div>
-            <div class="grid grid-cols-7 text-center text-[10px] font-mono text-[var(--zf-dim)]">
-                <template x-for="d in days" :key="d.date">
-                    <span x-text="d.label"></span>
-                </template>
+                    </template>
+                </div>
+                <div class="grid grid-cols-7 text-center text-[10px] font-mono text-[var(--zf-dim)] whitespace-nowrap">
+                    <template x-for="d in days" :key="d.date">
+                        <span class="px-0.5" x-text="d.label"></span>
+                    </template>
+                </div>
             </div>
         </div>
     </div>
 
     <!-- Task Status & Workspace Inventory -->
-    <div class="lg:col-span-6 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 flex flex-col justify-between space-y-5">
+    <div class="xl:col-span-6 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-5">
         <div class="space-y-4">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2">
                 <h2 class="font-display font-bold text-[17px] text-white">Status Tugas &amp; Ekosistem</h2>
-                <span class="font-mono text-[12px] text-[var(--zf-dim)]">Total {{ $totalTasksAll }} tugas</span>
+                <span class="font-mono text-[12px] text-[var(--zf-dim)] whitespace-nowrap">Total {{ $totalTasksAll }} tugas</span>
             </div>
 
             <div class="space-y-3">
@@ -406,9 +408,9 @@
                         $pct = $totalTasksAll > 0 ? round(($cnt / $totalTasksAll) * 100) : 0;
                     @endphp
                     <div class="space-y-1">
-                        <div class="flex justify-between text-[12px] font-mono">
-                            <span class="text-[var(--zf-muted)]">{{ $st['label'] }}</span>
-                            <span class="text-white">{{ $cnt }} <span class="text-[var(--zf-dim)]">({{ $pct }}%)</span></span>
+                        <div class="flex items-center justify-between gap-3 text-[12px] font-mono">
+                            <span class="text-[var(--zf-muted)] truncate">{{ $st['label'] }}</span>
+                            <span class="text-white whitespace-nowrap shrink-0">{{ $cnt }} <span class="text-[var(--zf-dim)]">({{ $pct }}%)</span></span>
                         </div>
                         <div class="w-full h-2 rounded-full bg-[var(--zf-surface)] overflow-hidden">
                             <div class="h-full {{ $st['color'] }} rounded-full transition-all" style="width: {{ $pct }}%"></div>
@@ -419,21 +421,21 @@
         </div>
 
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-[var(--zf-divider)]">
-            <a href="{{ route('console.knowledge') }}" class="rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3 transition">
-                <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)]">RAG Docs</p>
-                <p class="font-mono font-bold text-[16px] text-white mt-0.5">{{ $knowledgeCount }}</p>
+            <a href="{{ route('console.knowledge') }}" class="min-w-0 overflow-hidden rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3 transition">
+                <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)] truncate">RAG Docs</p>
+                <p class="font-mono font-bold text-[16px] text-white mt-0.5 tabular-nums">{{ $knowledgeCount }}</p>
             </a>
-            <a href="{{ route('console.mcp') }}" class="rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3 transition">
-                <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)]">MCP Aktif</p>
-                <p class="font-mono font-bold text-[16px] text-white mt-0.5">{{ $mcpCount }}</p>
+            <a href="{{ route('console.mcp') }}" class="min-w-0 overflow-hidden rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3 transition">
+                <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)] truncate">MCP Aktif</p>
+                <p class="font-mono font-bold text-[16px] text-white mt-0.5 tabular-nums">{{ $mcpCount }}</p>
             </a>
-            <a href="{{ route('console.leads') }}" class="rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3 transition">
-                <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)]">Leads</p>
-                <p class="font-mono font-bold text-[16px] text-white mt-0.5">{{ $leadsCount }}</p>
+            <a href="{{ route('console.leads') }}" class="min-w-0 overflow-hidden rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3 transition">
+                <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)] truncate">Leads</p>
+                <p class="font-mono font-bold text-[16px] text-white mt-0.5 tabular-nums">{{ $leadsCount }}</p>
             </a>
-            <a href="{{ route('console.jobs') }}" class="rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3 transition">
-                <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)]">Routines</p>
-                <p class="font-mono font-bold text-[16px] text-white mt-0.5">{{ $schedulesCount }}</p>
+            <a href="{{ route('console.jobs') }}" class="min-w-0 overflow-hidden rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3 transition">
+                <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)] truncate">Routines</p>
+                <p class="font-mono font-bold text-[16px] text-white mt-0.5 tabular-nums">{{ $schedulesCount }}</p>
             </a>
         </div>
     </div>
@@ -454,8 +456,8 @@
 @endif
 
 <!-- Row 5: Live Tasks & Pending Approvals (Clean Equal-Height Alignment) -->
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-    <div class="lg:col-span-7 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 flex flex-col space-y-4 min-w-0"
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
+    <div class="xl:col-span-7 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col space-y-4"
          x-data="{ statusFilter: 'all' }">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-display font-bold text-[16px] text-white">Live Tasks &amp; Cross-Review</h2>
@@ -486,7 +488,7 @@
         </div>
     </div>
 
-    <div class="lg:col-span-5 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 flex flex-col space-y-4 min-w-0">
+    <div class="xl:col-span-5 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col space-y-4">
         <div class="flex items-center justify-between">
             <h2 class="font-display font-bold text-[16px] text-white">Persetujuan Tertunda</h2>
             <a href="{{ route('console.inbox') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline">Semua →</a>
