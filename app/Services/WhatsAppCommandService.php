@@ -199,10 +199,12 @@ class WhatsAppCommandService
         $pct = $this->tokenBudget->getUsagePercent();
 
         $metrics = ServerMetric::query()
-            ->selectRaw('DISTINCT ON (node_name) *')
-            ->orderBy('node_name')
             ->orderByDesc('recorded_at')
-            ->get();
+            ->limit(100)
+            ->get()
+            ->unique('node_name')
+            ->sortBy('node_name')
+            ->values();
 
         $nodeLines = $metrics->isEmpty()
             ? '- Belum ada data node'

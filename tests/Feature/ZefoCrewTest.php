@@ -1445,7 +1445,8 @@ class ZefoCrewTest extends TestCase
         ]);
 
         $okNatural = $router->replyAsAssistant($assistant, '@CrewBot tolong buatkan job mingguan tiap senin jam 9 untuk ringkas leads', 'whatsapp:1203630001@g.us', '1203630001@g.us', '628111111111');
-        $this->assertStringContainsString('tersimpan dengan cron [0 9 * * 1]', $okNatural);
+        $this->assertStringContainsString('Nama Tugas: "Laporan Mingguan"', $okNatural);
+        $this->assertStringContainsString('Cron: [0 9 * * 1]', $okNatural);
         $this->assertStringNotContainsString('ZEFO_SCHEDULE_CREATE', $okNatural);
         $this->assertSame(2, \App\Models\Schedule::count());
 
@@ -1618,5 +1619,96 @@ class ZefoCrewTest extends TestCase
             'direction' => 'out',
             'recipient_number' => '1203639999@g.us',
         ]);
+    }
+
+    public function test_assistant_schedule_revise_and_delete_by_exact_name_with_typo_guard(): void
+    {
+        $provider = \App\Models\AiProvider::create([
+            'name' => 'Mock Revise AI',
+            'driver' => 'openai',
+            'base_url' => 'https://api.example.com/v1',
+            'api_key' => 'sk-test-revise',
+            'is_active' => true,
+        ]);
+        $model = \App\Models\AiModel::create([
+            'provider_id' => $provider->id,
+            'model_id' => 'gpt-revise',
+            'display_name' => 'GPT Revise',
+            'is_active' => true,
+        ]);
+        \App\Models\ChannelConfig::updateOrCreate(
+            ['channel' => 'whatsapp'],
+            ['config' => ['owner_number' => '628111111111', 'base_url' => 'http://gowa:3000'], 'is_active' => true]
+        );
+        $assistant = \App\Models\Assistant::create([
+            'name' => 'NapikBot',
+            'slug' => 'napikbot',
+            'role_title' => 'Group Assistant',
+            'ai_model_id' => $model->id,
+            'channel' => 'whatsapp',
+            'whitelist_targets' => '1203639999@g.us',
+            'whitelist_senders' => '628111111111',
+            'is_active' => true,
+        ]);
+
+        $schedule = \App\Models\Schedule::create([
+            'name' => 'Pengingat Laporan KP',
+            'type' => 'once',
+            'cron_expression' => '0 8 29 12 *',
+            'prompt' => 'Ingatkan kumpul laporan KP',
+            'assistant_id' => $assistant->id,
+            'target_channel' => 'whatsapp',
+            'target_id' => '1203639999@g.us',
+            'run_once' => true,
+            'is_active' => true,
+        ]);
+
+        $router = app(\App\Services\AssistantRouterService::class);
+
+        // 1. Typo / non-existent task name returns not-found + suggestion without modifying schedule
+        \Illuminate\Support\Facades\Http::fake([
+            'https://api.example.com/v1/chat/completions' => \Illuminate\Support\Facades\Http::sequence()
+                ->push([
+                    'choices' => [[
+                        'message' => [
+                            'content' => "Sebentar saya cek.\n[[ZEFO_SCHEDULE_UPDATE:{\"target_name\":\"Pengingat Lporan KP\",\"cron\":\"0 14 29 12 *\"}]]",
+                        ],
+                    ]],
+                    'usage' => ['prompt_tokens' => 20, 'completion_tokens' => 20, 'total_tokens' => 40],
+                ], 200)
+                ->push([
+                    'choices' => [[
+                        'message' => [
+                            'content' => "Siap, saya ubah ke jam 14.00.\n[[ZEFO_SCHEDULE_UPDATE:{\"target_name\":\"pengingat laporan kp\",\"cron\":\"0 14 29 12 *\",\"run_once\":true}]]",
+                        ],
+                    ]],
+                    'usage' => ['prompt_tokens' => 20, 'completion_tokens' => 20, 'total_tokens' => 40],
+                ], 200)
+                ->push([
+                    'choices' => [[
+                        'message' => [
+                            'content' => "Baik, jadwal dihapus.\n[[ZEFO_SCHEDULE_DELETE:{\"target_name\":\"Pengingat Laporan KP\"}]]",
+                        ],
+                    ]],
+                    'usage' => ['prompt_tokens' => 20, 'completion_tokens' => 20, 'total_tokens' => 40],
+                ], 200),
+        ]);
+
+        $typoReply = $router->replyAsAssistant($assistant, '@NapikBot revisi Pengingat Lporan KP jadi jam 2 siang', 'whatsapp:1203639999@g.us', '1203639999@g.us', '628111111111');
+        $this->assertStringContainsString('tidak ditemukan', $typoReply);
+        $this->assertStringContainsString('Pengingat Laporan KP', $typoReply);
+        $this->assertSame('0 8 29 12 *', $schedule->fresh()->cron_expression);
+
+        // 2. Exact name (case-insensitive) updates existing schedule without creating duplicate
+        $okRevise = $router->replyAsAssistant($assistant, '@NapikBot revisi Pengingat Laporan KP jadi jam 2 siang', 'whatsapp:1203639999@g.us', '1203639999@g.us', '628111111111');
+        $this->assertStringContainsString('berhasil direvisi', $okRevise);
+        $this->assertStringContainsString('0 14 29 12 *', $okRevise);
+        $this->assertSame('0 14 29 12 *', $schedule->fresh()->cron_expression);
+        $this->assertSame(1, \App\Models\Schedule::where('name', 'Pengingat Laporan KP')->count());
+
+        // 3. Delete by exact name removes the schedule
+        $okDelete = $router->replyAsAssistant($assistant, '@NapikBot hapus jadwal Pengingat Laporan KP', 'whatsapp:1203639999@g.us', '1203639999@g.us', '628111111111');
+        $this->assertStringContainsString('telah dihapus', $okDelete);
+        $this->assertNull(\App\Models\Schedule::find($schedule->id));
     }
 }

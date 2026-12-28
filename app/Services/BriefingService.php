@@ -21,10 +21,12 @@ class BriefingService
         $todayEnd = $now->copy()->endOfDay()->utc();
 
         $latestMetrics = ServerMetric::query()
-            ->selectRaw('DISTINCT ON (node_name) *')
-            ->orderBy('node_name')
             ->orderByDesc('recorded_at')
-            ->get();
+            ->limit(100)
+            ->get()
+            ->unique('node_name')
+            ->sortBy('node_name')
+            ->values();
 
         $dueTasks = Task::query()
             ->whereIn('status', ['queued', 'running', 'in_review', 'waiting_approval'])

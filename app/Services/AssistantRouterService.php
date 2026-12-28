@@ -186,13 +186,26 @@ class AssistantRouterService
         $tz = AppSetting::getSystemTimezone();
         $nowFormatted = Carbon::now($tz)->format('l, d F Y H:i');
 
-        $scheduleRule = $isGlobalAllowed
-            ? "\n- Waktu sistem saat ini: {$nowFormatted} ({$tz}).\n"
-              . "- Jika pengguna meminta membuat jadwal rutin/job/cron baru, sertakan tepat satu baris aksi di akhir jawabanmu dengan format:\n"
-              . "  [[ZEFO_SCHEDULE_CREATE:{\"name\":\"Nama Singkat\",\"cron\":\"0 8 29 12 *\",\"prompt\":\"Instruksi yang dijalankan saat jadwal aktif\",\"run_once\":false}]]\n"
-              . "  Set \"run_once\":true jika pengguna meminta hanya jalan 1 kali / sekali saja, atau false jika berulang. Jika jam tidak disebutkan, gunakan jam 08:00 (0 8 ...). Pastikan cron valid 5 field (zona waktu {$tz})."
-            : "\n- Waktu sistem saat ini: {$nowFormatted} ({$tz}).\n"
-              . "- Pengirim ini TIDAK memiliki izin untuk membuat/mengubah/menghapus Jobs/Cron. Jika diminta, tolak dengan sopan dan jelaskan bahwa hanya nomor/ID whitelist pengaturan global yang berhak.";
+        if ($isGlobalAllowed) {
+            $existingSchedules = Schedule::orderByDesc('id')->limit(25)->get(['id', 'name', 'cron_expression', 'run_once', 'is_active']);
+            $scheduleListText = $existingSchedules->isEmpty()
+                ? '(Belum ada tugas terjadwal tersimpan)'
+                : $existingSchedules->map(fn (Schedule $s) => "- \"{$s->name}\" [#{$s->id}, cron: {$s->cron_expression}, " . ($s->run_once ? '1x' : 'berulang') . ', ' . ($s->is_active ? 'AKTIF' : 'NONAKTIF') . ']')->implode("\n");
+
+            $scheduleRule = "\n- Waktu sistem saat ini: {$nowFormatted} ({$tz}).\n"
+                . "- Daftar tugas terjadwal saat ini:\n{$scheduleListText}\n"
+                . "- Jika pengguna meminta MEMBUAT jadwal baru, sertakan tepat satu baris aksi di akhir jawabanmu:\n"
+                . "  [[ZEFO_SCHEDULE_CREATE:{\"name\":\"Nama Tugas Unik\",\"cron\":\"0 8 29 12 *\",\"prompt\":\"Instruksi tugas\",\"run_once\":false}]]\n"
+                . "  Set \"run_once\":true jika hanya 1 kali jalan, atau false jika berulang. Jika jam tidak disebut, pakai jam 08:00 (0 8 ...). Cron harus valid 5 field (zona waktu {$tz}).\n"
+                . "- Jika pengguna meminta REVISI / UBAH jadwal yang sudah ada, pengguna HARUS menyebut nama tugasnya. Cocokkan dengan daftar tugas di atas, lalu sertakan tepat satu baris aksi:\n"
+                . "  [[ZEFO_SCHEDULE_UPDATE:{\"target_name\":\"Nama Tugas Persis\",\"cron\":\"0 14 29 12 *\",\"prompt\":\"Instruksi terbaru (opsional)\",\"name\":\"Nama baru (opsional)\",\"run_once\":true}]]\n"
+                . "- Jika pengguna meminta HAPUS jadwal yang sudah ada dengan menyebut nama tugasnya, sertakan:\n"
+                . "  [[ZEFO_SCHEDULE_DELETE:{\"target_name\":\"Nama Tugas Persis\"}]]\n"
+                . "- PENTING: Jika nama tugas yang diminta direvisi/dihapus tidak ada di daftar atau salah ketik (typo), JANGAN mengarang dan JANGAN membuat jadwal baru — beritahu pengguna bahwa nama tugas tersebut tidak ditemukan atau typo.";
+        } else {
+            $scheduleRule = "\n- Waktu sistem saat ini: {$nowFormatted} ({$tz}).\n"
+                . "- Pengirim ini TIDAK memiliki izin untuk membuat/mengubah/menghapus Jobs/Cron. Jika diminta, tolak dengan sopan dan jelaskan bahwa hanya nomor/ID whitelist pengaturan global yang berhak.";
+        }
 
         $systemPrompt = "Kamu adalah {$assistant->name}, berperan sebagai {$assistant->role_title}.\n"
             . "Sifat & Karaktermu:\n" . ($assistant->personality ?: 'Ramah, ringkas, membantu, dan profesional.')
@@ -270,13 +283,14 @@ class AssistantRouterService
             );
 
             $rawReply = $res['content'];
+            $actionPattern = '/\[\[ZEFO_SCHEDULE_(?:CREATE|UPDATE|DELETE):(\{.*?\})\]\]/s';
             if ($isGlobalAllowed) {
-                $cleanReply = $this->cleanChatFormatting((string) preg_replace('/\[\[ZEFO_SCHEDULE_CREATE:\{.*?\}\]\]/s', '', $rawReply));
-                if (preg_match('/\[\[ZEFO_SCHEDULE_CREATE:(\{.*?\})\]\]/s', $rawReply, $schedMatch)) {
-                    $cleanReply = $this->extractAndPersistScheduleAction($cleanReply . "\n[[ZEFO_SCHEDULE_CREATE:{$schedMatch[1]}]]", $assistant, (string) $senderId, $groupId);
+                $cleanReply = $this->cleanChatFormatting((string) preg_replace($actionPattern, '', $rawReply));
+                if (preg_match('/\[\[(ZEFO_SCHEDULE_(?:CREATE|UPDATE|DELETE):\{.*?\})\]\]/s', $rawReply, $schedMatch)) {
+                    $cleanReply = $this->extractAndPersistScheduleAction($cleanReply . "\n[[{$schedMatch[1]}]]", $assistant, (string) $senderId, $groupId);
                 }
             } else {
-                $cleanReply = $this->cleanChatFormatting((string) preg_replace('/\[\[ZEFO_SCHEDULE_CREATE:.*?\]\]/s', '', $rawReply));
+                $cleanReply = $this->cleanChatFormatting((string) preg_replace($actionPattern, '', $rawReply));
             }
             $task->update(['status' => 'completed', 'result' => $cleanReply]);
 
@@ -470,17 +484,99 @@ class AssistantRouterService
 
     private function extractAndPersistScheduleAction(string $reply, Assistant $assistant, string $senderId, ?string $groupId = null): string
     {
-        if (! preg_match('/\[\[ZEFO_SCHEDULE_CREATE:(\{.*?\})\]\]/s', $reply, $m)) {
+        if (! preg_match('/\[\[ZEFO_SCHEDULE_(CREATE|UPDATE|DELETE):(\{.*?\})\]\]/s', $reply, $m)) {
             return $reply;
         }
 
-        $cleanReply = trim((string) preg_replace('/\[\[ZEFO_SCHEDULE_CREATE:\{.*?\}\]\]/s', '', $reply));
-        $payload = json_decode($m[1], true);
+        $action = $m[1];
+        $cleanReply = trim((string) preg_replace('/\[\[ZEFO_SCHEDULE_(?:CREATE|UPDATE|DELETE):\{.*?\}\]\]/s', '', $reply));
+        $payload = json_decode($m[2], true);
 
         if (! is_array($payload)) {
             return $cleanReply;
         }
 
+        if ($action === 'UPDATE') {
+            $targetName = trim((string) ($payload['target_name'] ?? $payload['name'] ?? ''));
+            if ($targetName === '') {
+                return 'Nama tugas yang ingin direvisi belum disebutkan.';
+            }
+
+            $schedule = $this->findScheduleByName($targetName);
+            if (! $schedule) {
+                return $this->scheduleNotFoundMessage($targetName);
+            }
+
+            $updates = [];
+            if (! empty($payload['cron'])) {
+                $newCron = trim((string) $payload['cron']);
+                if (! CronExpression::isValidExpression($newCron)) {
+                    return "Ekspresi cron [{$newCron}] tidak valid.";
+                }
+                $updates['cron_expression'] = $newCron;
+            }
+            if (! empty($payload['name']) && trim((string) $payload['name']) !== '') {
+                $updates['name'] = mb_substr(trim((string) $payload['name']), 0, 120);
+            }
+            if (! empty($payload['prompt']) && trim((string) $payload['prompt']) !== '') {
+                $updates['prompt'] = trim((string) $payload['prompt']);
+            }
+            if (array_key_exists('run_once', $payload)) {
+                $updates['run_once'] = (bool) $payload['run_once'];
+                $updates['type'] = $updates['run_once'] ? 'once' : 'custom_cron';
+            }
+            if (array_key_exists('is_active', $payload)) {
+                $updates['is_active'] = (bool) $payload['is_active'];
+            } else {
+                $updates['is_active'] = true;
+            }
+
+            if ($updates !== []) {
+                $schedule->update($updates);
+            }
+
+            AuditLogService::record('assistant_schedule_updated', [
+                'assistant_id' => $assistant->id,
+                'schedule_id' => $schedule->id,
+                'target_name' => $targetName,
+                'sender_id' => $senderId,
+            ]);
+
+            $modeTxt = $schedule->run_once ? 'sekali jalan 1x' : 'berulang';
+            $targetTxt = $schedule->target_id ? " · kirim ke grup {$schedule->target_id}" : '';
+            $note = "Jadwal #{$schedule->id} berhasil direvisi | Nama Tugas: \"{$schedule->name}\" | Cron: [{$schedule->cron_expression}] · {$modeTxt}{$targetTxt}.";
+
+            return $cleanReply !== '' ? "{$cleanReply}\n\n{$note}" : $note;
+        }
+
+        if ($action === 'DELETE') {
+            $targetName = trim((string) ($payload['target_name'] ?? $payload['name'] ?? ''));
+            if ($targetName === '') {
+                return 'Nama tugas yang ingin dihapus belum disebutkan.';
+            }
+
+            $schedule = $this->findScheduleByName($targetName);
+            if (! $schedule) {
+                return $this->scheduleNotFoundMessage($targetName);
+            }
+
+            $deletedName = $schedule->name;
+            $deletedId = $schedule->id;
+            $schedule->delete();
+
+            AuditLogService::record('assistant_schedule_deleted', [
+                'assistant_id' => $assistant->id,
+                'schedule_id' => $deletedId,
+                'name' => $deletedName,
+                'sender_id' => $senderId,
+            ]);
+
+            $note = "Jadwal #{$deletedId} (Nama Tugas: \"{$deletedName}\") telah dihapus.";
+
+            return $cleanReply !== '' ? "{$cleanReply}\n\n{$note}" : $note;
+        }
+
+        // CREATE
         $cron = trim((string) ($payload['cron'] ?? ''));
         $name = trim((string) ($payload['name'] ?? ''));
         $prompt = trim((string) ($payload['prompt'] ?? ''));
@@ -513,9 +609,40 @@ class AssistantRouterService
 
         $modeTxt = $runOnce ? ' · sekali jalan 1x' : ' · berulang';
         $targetTxt = $groupId ? " · kirim ke grup {$groupId}" : '';
-        $note = "Jadwal #{$schedule->id} ({$schedule->name}) tersimpan dengan cron [{$schedule->cron_expression}]{$modeTxt}{$targetTxt}.";
+        $note = "Jadwal #{$schedule->id} | Nama Tugas: \"{$schedule->name}\" | Cron: [{$schedule->cron_expression}]{$modeTxt}{$targetTxt}.";
 
         return $cleanReply !== '' ? "{$cleanReply}\n\n{$note}" : $note;
+    }
+
+    private function findScheduleByName(string $targetName): ?Schedule
+    {
+        $needle = mb_strtolower(trim($targetName));
+
+        return Schedule::orderByDesc('id')->get()->first(
+            fn (Schedule $s) => mb_strtolower(trim($s->name)) === $needle
+        );
+    }
+
+    private function scheduleNotFoundMessage(string $targetName): string
+    {
+        $needle = mb_strtolower(trim($targetName));
+        $bestMatch = null;
+        $bestPct = 0.0;
+
+        foreach (Schedule::orderByDesc('id')->limit(50)->get(['name']) as $s) {
+            similar_text($needle, mb_strtolower(trim($s->name)), $pct);
+            if ($pct > $bestPct) {
+                $bestPct = $pct;
+                $bestMatch = $s->name;
+            }
+        }
+
+        $msg = "Tugas terjadwal dengan nama \"{$targetName}\" tidak ditemukan (belum ada atau mungkin salah ketik/typo).";
+        if ($bestMatch && $bestPct >= 50.0) {
+            $msg .= " Maksud Anda: \"{$bestMatch}\"?";
+        }
+
+        return $msg;
     }
 
     private function normalizeTarget(string $value): string
