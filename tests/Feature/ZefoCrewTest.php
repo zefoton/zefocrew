@@ -1427,9 +1427,10 @@ class ZefoCrewTest extends TestCase
         $this->assertStringContainsString('Akses ditolak', $denyNatural);
         $this->assertSame(0, \App\Models\Schedule::count());
 
-        // 2. Globally-whitelisted sender CAN create & manage schedule via slash command
+        // 2. Globally-whitelisted sender CAN create & manage recurring schedule via /jadwal
         $okSlash = $router->replyAsAssistant($assistant, '@CrewBot /jadwal tambah 0 8 * * * | Cek Pagi | /status', 'whatsapp:1203630001@g.us', '1203630001@g.us', '628111111111');
-        $this->assertStringContainsString('ditambahkan [0 8 * * *] (berulang)', $okSlash);
+        $this->assertStringContainsString('Jadwal berulang #', $okSlash);
+        $this->assertStringContainsString('Cron: [0 8 * * *]', $okSlash);
         $this->assertSame(1, \App\Models\Schedule::count());
 
         // 3. Globally-whitelisted sender CAN create schedule via natural language AI action
@@ -1571,14 +1572,14 @@ class ZefoCrewTest extends TestCase
         $router = app(\App\Services\AssistantRouterService::class);
         $reply = $router->replyAsAssistant(
             $assistant,
-            '@NapikBot /jadwal sekali 0 8 29 12 * | Pengingat KP | Ingatkan kumpul laporan kerja praktik',
+            '@NapikBot /tugas besok jam 8 pagi ingatkan kumpul laporan kerja praktik',
             'whatsapp:1203639999@g.us',
             '1203639999@g.us',
             '628111111111'
         );
-        $this->assertStringContainsString('sekali jalan (1x)', $reply);
+        $this->assertStringContainsString('sekali jalan 1x', $reply);
 
-        $schedule = \App\Models\Schedule::where('name', 'Pengingat KP')->firstOrFail();
+        $schedule = \App\Models\Schedule::where('target_id', '1203639999@g.us')->firstOrFail();
         $this->assertSame($assistant->id, $schedule->assistant_id);
         $this->assertSame('whatsapp', $schedule->target_channel);
         $this->assertSame('1203639999@g.us', $schedule->target_id);
@@ -1710,5 +1711,35 @@ class ZefoCrewTest extends TestCase
         $okDelete = $router->replyAsAssistant($assistant, '@NapikBot hapus jadwal Pengingat Laporan KP', 'whatsapp:1203639999@g.us', '1203639999@g.us', '628111111111');
         $this->assertStringContainsString('telah dihapus', $okDelete);
         $this->assertNull(\App\Models\Schedule::find($schedule->id));
+    }
+
+    public function test_tugas_command_one_time_vs_auto_recurring_and_jadwal_recurring_only(): void
+    {
+        $commands = app(\App\Services\WhatsAppCommandService::class);
+
+        // 1. /tugas without time keyword -> immediate 1x Task
+        \Illuminate\Support\Facades\Queue::fake();
+        $immediate = $commands->handleOwnerMessage('/tugas buat ringkasan produk Zefoton');
+        $this->assertStringContainsString('Nomor tugas: ZF-', $immediate);
+        $this->assertSame(0, \App\Models\Schedule::count());
+
+        // 2. /tugas with future time (no recurring phrase) -> 1x scheduled job
+        $onceReply = $commands->handleOwnerMessage('/tugas besok jam 8 pagi kumpul laporan KP');
+        $this->assertStringContainsString('Sekali Jalan (1x)', $onceReply);
+        $onceSchedule = \App\Models\Schedule::latest('id')->firstOrFail();
+        $this->assertTrue($onceSchedule->run_once);
+
+        // 3. /tugas with "tiap hari senin jam 2 siang" -> auto-detected as recurring!
+        $recReply = $commands->handleOwnerMessage('/tugas lakukan audit server tiap hari senin jam 2 siang');
+        $this->assertStringContainsString('Berulang (otomatis terdeteksi)', $recReply);
+        $recSchedule = \App\Models\Schedule::latest('id')->firstOrFail();
+        $this->assertFalse($recSchedule->run_once);
+        $this->assertSame('0 14 * * 1', $recSchedule->cron_expression);
+
+        // 4. /jadwal tambah -> strictly recurring
+        $jadwalReply = $commands->handleOwnerMessage('/jadwal tambah 0 9 * * * | Cek Harian | /status');
+        $this->assertStringContainsString('Jadwal berulang #', $jadwalReply);
+        $jadwalSchedule = \App\Models\Schedule::latest('id')->firstOrFail();
+        $this->assertFalse($jadwalSchedule->run_once);
     }
 }

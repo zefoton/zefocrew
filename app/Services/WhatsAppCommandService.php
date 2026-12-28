@@ -9,6 +9,8 @@ use App\Models\Memory;
 use App\Models\Schedule;
 use App\Models\ServerMetric;
 use App\Models\Task;
+use App\Services\ScheduleParserService;
+use Cron\CronExpression;
 use Illuminate\Support\Str;
 
 class WhatsAppCommandService
@@ -259,6 +261,23 @@ class WhatsAppCommandService
             return "Tugas {$task->task_number} ditandai selesai.";
         }
 
+        $parser = app(ScheduleParserService::class);
+        if ($parser->hasScheduledTimeKeyword($arg)) {
+            $parsed = $parser->parseToSchedule($arg);
+            $schedule = Schedule::create([
+                'name' => $parsed['name'],
+                'type' => $parsed['run_once'] ? 'once' : 'custom_cron',
+                'cron_expression' => $parsed['cron'],
+                'prompt' => $arg,
+                'run_once' => $parsed['run_once'],
+                'is_active' => true,
+            ]);
+
+            $modeTxt = $schedule->run_once ? 'Sekali Jalan (1x)' : 'Berulang (otomatis terdeteksi)';
+
+            return "Jadwal #{$schedule->id} | Nama Tugas: \"{$schedule->name}\" | Cron: [{$schedule->cron_expression}] | Mode: {$modeTxt}.";
+        }
+
         $task = $this->createTaskRecord('tugas', 'router', mb_substr($arg, 0, 120), $arg, 'queued');
         ProcessAiTaskJob::dispatch($task->id);
 
@@ -337,7 +356,7 @@ class WhatsAppCommandService
                 return 'Belum ada jadwal aktif.';
             }
 
-            return "Daftar Jadwal:\n" . $schedules->map(fn ($s) => "- #{$s->id} [{$s->cron_expression}] " . ($s->is_active ? 'AKTIF' : 'MATI') . " - {$s->name}")->implode("\n");
+            return "Daftar Jadwal:\n" . $schedules->map(fn ($s) => "- #{$s->id} [{$s->cron_expression}] " . ($s->run_once ? '1X' : 'BERULANG') . ' · ' . ($s->is_active ? 'AKTIF' : 'MATI') . " - {$s->name}")->implode("\n");
         }
 
         if (preg_match('/^(aktif|mati|hapus)\s+(\d+)$/i', $arg, $m)) {
@@ -358,24 +377,29 @@ class WhatsAppCommandService
             return "Jadwal #{$schedule->id} ({$schedule->name}) sekarang " . ($schedule->is_active ? 'AKTIF' : 'MATI') . '.';
         }
 
-        // Format: /jadwal tambah <cron_5_fields> | <nama> | <prompt>
+        // Format: /jadwal tambah <cron_5_fields> | <nama> | <prompt> (khusus berulang)
         if (preg_match('/^tambah\s+([^|]+)\|([^|]+)\|(.+)$/i', $arg, $m)) {
             $cron = trim($m[1]);
             $name = trim($m[2]);
             $prompt = trim($m[3]);
+
+            if (! CronExpression::isValidExpression($cron)) {
+                return "Ekspresi cron [{$cron}] tidak valid. Gunakan format 5 field (contoh: 0 8 * * *).";
+            }
 
             $schedule = Schedule::create([
                 'name' => $name,
                 'type' => 'custom_cron',
                 'cron_expression' => $cron,
                 'prompt' => $prompt,
+                'run_once' => false,
                 'is_active' => true,
             ]);
 
-            return "Jadwal #{$schedule->id} ({$schedule->name}) ditambahkan dengan cron [{$schedule->cron_expression}].";
+            return "Jadwal berulang #{$schedule->id} | Nama Tugas: \"{$schedule->name}\" | Cron: [{$schedule->cron_expression}].";
         }
 
-        return 'Format: /jadwal list | /jadwal tambah <cron> | <nama> | <prompt> | /jadwal aktif <id> | /jadwal mati <id> | /jadwal hapus <id>';
+        return 'Format (khusus berulang): /jadwal list | /jadwal tambah <cron> | <nama> | <prompt> | /jadwal aktif <id> | /jadwal mati <id> | /jadwal hapus <id> (Untuk tugas 1x gunakan /tugas)';
     }
 
     private function cmdMemori(string $arg): string

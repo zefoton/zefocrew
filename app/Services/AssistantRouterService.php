@@ -146,7 +146,7 @@ class AssistantRouterService
         $cleanBody = $this->stripAssistantMention($assistant, $body);
         $isGlobalAllowed = $this->isGloballyWhitelisted($assistant->channel, $senderId);
 
-        // 1. Direct /jadwal slash command inside Assistant
+        // 1. Direct /jadwal slash command inside Assistant (strictly recurring)
         if (preg_match('/^\/jadwal(?:\s+(.*))?$/is', $cleanBody, $jm)) {
             if (! $isGlobalAllowed) {
                 AuditLogService::record('assistant_schedule_denied', [
@@ -159,6 +159,50 @@ class AssistantRouterService
             }
 
             return $this->handleScheduleSlashCommand(trim((string) ($jm[1] ?? '')), $assistant, (string) $senderId, $groupId);
+        }
+
+        // 1b. Direct /tugas slash command inside Assistant (1x by default, or recurring if "tiap/setiap/..." present)
+        if (preg_match('/^\/tugas\s+(.+)$/is', $cleanBody, $tm)) {
+            $tugasArg = trim($tm[1]);
+            $parser = app(ScheduleParserService::class);
+            if ($parser->hasScheduledTimeKeyword($tugasArg)) {
+                if (! $isGlobalAllowed) {
+                    AuditLogService::record('assistant_schedule_denied', [
+                        'assistant_id' => $assistant->id,
+                        'channel' => $assistant->channel,
+                        'sender_id' => $senderId,
+                    ]);
+
+                    return 'Akses ditolak: Anda masuk whitelist anggota Assistant ini, tetapi hanya nomor atau ID yang terdaftar di whitelist pengaturan global channel yang diizinkan menjadwalkan /tugas.';
+                }
+
+                $parsed = $parser->parseToSchedule($tugasArg);
+                $schedule = Schedule::create([
+                    'name' => $parsed['name'],
+                    'type' => $parsed['run_once'] ? 'once' : 'custom_cron',
+                    'cron_expression' => $parsed['cron'],
+                    'prompt' => $tugasArg,
+                    'assistant_id' => $groupId ? $assistant->id : null,
+                    'target_channel' => $groupId ? $assistant->channel : null,
+                    'target_id' => $groupId ?: null,
+                    'run_once' => $parsed['run_once'],
+                    'is_active' => true,
+                ]);
+
+                AuditLogService::record('assistant_schedule_created', [
+                    'assistant_id' => $assistant->id,
+                    'schedule_id' => $schedule->id,
+                    'cron' => $schedule->cron_expression,
+                    'run_once' => $schedule->run_once,
+                    'target_id' => $groupId,
+                    'sender_id' => $senderId,
+                ]);
+
+                $modeTxt = $schedule->run_once ? 'sekali jalan 1x' : 'berulang (otomatis terdeteksi)';
+                $targetTxt = $groupId ? " · kirim ke grup {$groupId}" : '';
+
+                return "Jadwal #{$schedule->id} | Nama Tugas: \"{$schedule->name}\" | Cron: [{$schedule->cron_expression}] · {$modeTxt}{$targetTxt}.";
+            }
         }
 
         // 2. Natural-language job/cron intent from non-globally-whitelisted sender -> deny immediately
@@ -444,11 +488,10 @@ class AssistantRouterService
             return "Jadwal #{$schedule->id} ({$schedule->name}) sekarang " . ($schedule->is_active ? 'AKTIF' : 'MATI') . '.';
         }
 
-        if (preg_match('/^(tambah|sekali)\s+([^|]+)\|([^|]+)\|(.+)$/i', $arg, $m)) {
-            $runOnce = strtolower($m[1]) === 'sekali';
-            $cron = trim($m[2]);
-            $name = trim($m[3]);
-            $prompt = trim($m[4]);
+        if (preg_match('/^tambah\s+([^|]+)\|([^|]+)\|(.+)$/i', $arg, $m)) {
+            $cron = trim($m[1]);
+            $name = trim($m[2]);
+            $prompt = trim($m[3]);
 
             if (! CronExpression::isValidExpression($cron)) {
                 return "Ekspresi cron [{$cron}] tidak valid. Gunakan format 5 field (contoh: 0 8 * * *).";
@@ -456,13 +499,13 @@ class AssistantRouterService
 
             $schedule = Schedule::create([
                 'name' => mb_substr($name, 0, 120),
-                'type' => $runOnce ? 'once' : 'custom_cron',
+                'type' => 'custom_cron',
                 'cron_expression' => $cron,
                 'prompt' => $prompt,
                 'assistant_id' => $groupId ? $assistant->id : null,
                 'target_channel' => $groupId ? $assistant->channel : null,
                 'target_id' => $groupId ?: null,
-                'run_once' => $runOnce,
+                'run_once' => false,
                 'is_active' => true,
             ]);
 
@@ -470,16 +513,17 @@ class AssistantRouterService
                 'assistant_id' => $assistant->id,
                 'schedule_id' => $schedule->id,
                 'cron' => $cron,
-                'run_once' => $runOnce,
+                'run_once' => false,
+                'target_id' => $groupId,
                 'sender_id' => $senderId,
             ]);
 
-            $modeTxt = $runOnce ? 'sekali jalan (1x)' : 'berulang';
+            $targetTxt = $groupId ? " · kirim ke grup {$groupId}" : '';
 
-            return "Jadwal #{$schedule->id} ({$schedule->name}) ditambahkan [{$schedule->cron_expression}] ({$modeTxt}).";
+            return "Jadwal berulang #{$schedule->id} | Nama Tugas: \"{$schedule->name}\" | Cron: [{$schedule->cron_expression}]{$targetTxt}.";
         }
 
-        return 'Format: /jadwal list | /jadwal tambah <cron> | <nama> | <prompt> | /jadwal sekali <cron> | <nama> | <prompt> | /jadwal aktif <id> | /jadwal mati <id> | /jadwal hapus <id>';
+        return 'Format (khusus berulang): /jadwal list | /jadwal tambah <cron> | <nama> | <prompt> | /jadwal aktif <id> | /jadwal mati <id> | /jadwal hapus <id> (Untuk tugas 1x gunakan /tugas)';
     }
 
     private function extractAndPersistScheduleAction(string $reply, Assistant $assistant, string $senderId, ?string $groupId = null): string
