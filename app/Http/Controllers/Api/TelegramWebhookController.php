@@ -91,7 +91,7 @@ class TelegramWebhookController extends Controller
                 return response()->json(['status' => 'ignored', 'reason' => $rateLimited ? 'rate_limited' : ($senderAllowed ? 'not_tagged' : 'sender_not_whitelisted')], 200);
             }
 
-            $reply = $assistants->replyAsAssistant($assistant, $text, "telegram:{$chatId}", $chatId);
+            $reply = $assistants->replyAsAssistant($assistant, $text, "telegram:{$chatId}", $chatId, $fromUserId);
             $telegram->sendMessage($chatId, $reply, ['in_reply_to' => $msgKey, 'assistant_id' => $assistant->id, 'group_id' => $chatId, 'reply_status' => 'sent']);
 
             return response()->json(['status' => 'processed', 'assistant' => $assistant->name, 'reply' => $reply], 200);

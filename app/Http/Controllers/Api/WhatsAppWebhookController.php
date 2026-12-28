@@ -147,7 +147,7 @@ class WhatsAppWebhookController extends Controller
                 ], 200);
             }
 
-            $reply = $assistants->replyAsAssistant($assistant, $body, "whatsapp:{$replyTarget}", $replyTarget);
+            $reply = $assistants->replyAsAssistant($assistant, $body, "whatsapp:{$replyTarget}", $replyTarget, $senderNumber);
             $gowa->sendMessage($replyTarget, $reply, [
                 'in_reply_to' => $waMessageId,
                 'assistant_id' => $assistant->id,

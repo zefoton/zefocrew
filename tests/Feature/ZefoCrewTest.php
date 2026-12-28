@@ -1380,4 +1380,82 @@ class ZefoCrewTest extends TestCase
             ->assertRedirect();
         $this->assertFalse($user->fresh()->hasTwoFactorEnabled());
     }
+
+    public function test_assistant_schedule_requires_global_channel_whitelist(): void
+    {
+        $provider = \App\Models\AiProvider::create([
+            'name' => 'Mock OpenAI',
+            'driver' => 'openai',
+            'base_url' => 'https://api.example.com/v1',
+            'api_key' => 'sk-test-123',
+            'is_active' => true,
+        ]);
+        $model = \App\Models\AiModel::create([
+            'provider_id' => $provider->id,
+            'model_id' => 'gpt-test',
+            'display_name' => 'GPT Test',
+            'is_active' => true,
+        ]);
+
+        // Global owner whitelist is 628111111111
+        \App\Models\ChannelConfig::updateOrCreate(
+            ['channel' => 'whatsapp'],
+            ['config' => ['owner_number' => '628111111111', 'base_url' => 'http://gowa:3000'], 'is_active' => true]
+        );
+
+        // Assistant allows TWO senders: 628111111111 (global) and 628222222222 (assistant-only)
+        $assistant = \App\Models\Assistant::create([
+            'name' => 'CrewBot',
+            'slug' => 'crewbot',
+            'role_title' => 'Group Assistant',
+            'ai_model_id' => $model->id,
+            'channel' => 'whatsapp',
+            'whitelist_targets' => '1203630001@g.us',
+            'whitelist_senders' => '628111111111,628222222222',
+            'require_tag_in_group' => true,
+            'is_active' => true,
+        ]);
+
+        $router = app(\App\Services\AssistantRouterService::class);
+
+        // 1. Assistant-whitelisted sender NOT in global whitelist is DENIED (slash & natural language)
+        $denySlash = $router->replyAsAssistant($assistant, '@CrewBot /jadwal tambah 0 8 * * * | Cek Pagi | /status', 'whatsapp:1203630001@g.us', '1203630001@g.us', '628222222222');
+        $this->assertStringContainsString('Akses ditolak', $denySlash);
+        $this->assertSame(0, \App\Models\Schedule::count());
+
+        $denyNatural = $router->replyAsAssistant($assistant, '@CrewBot tolong buatkan cron setiap jam 8 pagi', 'whatsapp:1203630001@g.us', '1203630001@g.us', '628222222222');
+        $this->assertStringContainsString('Akses ditolak', $denyNatural);
+        $this->assertSame(0, \App\Models\Schedule::count());
+
+        // 2. Globally-whitelisted sender CAN create & manage schedule via slash command
+        $okSlash = $router->replyAsAssistant($assistant, '@CrewBot /jadwal tambah 0 8 * * * | Cek Pagi | /status', 'whatsapp:1203630001@g.us', '1203630001@g.us', '628111111111');
+        $this->assertStringContainsString('ditambahkan dengan cron [0 8 * * *]', $okSlash);
+        $this->assertSame(1, \App\Models\Schedule::count());
+
+        // 3. Globally-whitelisted sender CAN create schedule via natural language AI action
+        \Illuminate\Support\Facades\Http::fake([
+            'https://api.example.com/v1/chat/completions' => \Illuminate\Support\Facades\Http::response([
+                'choices' => [[
+                    'message' => [
+                        'content' => "Siap, jadwal mingguan sudah saya buat.\n[[ZEFO_SCHEDULE_CREATE:{\"name\":\"Laporan Mingguan\",\"cron\":\"0 9 * * 1\",\"prompt\":\"Ringkas leads minggu ini\"}]]",
+                    ],
+                ]],
+                'usage' => ['prompt_tokens' => 50, 'completion_tokens' => 30, 'total_tokens' => 80],
+            ], 200),
+        ]);
+
+        $okNatural = $router->replyAsAssistant($assistant, '@CrewBot tolong buatkan job mingguan tiap senin jam 9 untuk ringkas leads', 'whatsapp:1203630001@g.us', '1203630001@g.us', '628111111111');
+        $this->assertStringContainsString('tersimpan dengan cron [0 9 * * 1]', $okNatural);
+        $this->assertStringNotContainsString('ZEFO_SCHEDULE_CREATE', $okNatural);
+        $this->assertSame(2, \App\Models\Schedule::count());
+
+        // 4. If NO sender in assistant whitelist matches global whitelist, nobody can create schedules
+        \App\Models\ChannelConfig::updateOrCreate(
+            ['channel' => 'whatsapp'],
+            ['config' => ['owner_number' => '628999999999', 'base_url' => 'http://gowa:3000'], 'is_active' => true]
+        );
+        $denyOldOwner = $router->replyAsAssistant($assistant, '@CrewBot /jadwal tambah 0 7 * * * | Test | /status', 'whatsapp:1203630001@g.us', '1203630001@g.us', '628111111111');
+        $this->assertStringContainsString('Akses ditolak', $denyOldOwner);
+        $this->assertSame(2, \App\Models\Schedule::count());
+    }
 }
