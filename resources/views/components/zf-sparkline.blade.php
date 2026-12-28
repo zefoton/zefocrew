@@ -27,7 +27,7 @@
     $areaPath = "0,{$h} {$linePath} {$w},{$h}";
 @endphp
 
-<svg viewBox="0 0 {{ $w }} {{ $h }}" class="w-24 h-9 shrink-0 overflow-visible" preserveAspectRatio="none" aria-hidden="true">
+<svg width="96" height="36" viewBox="0 0 {{ $w }} {{ $h }}" class="w-24 h-9 shrink-0 overflow-visible" preserveAspectRatio="none" aria-hidden="true">
     <defs>
         <linearGradient id="{{ $id }}" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stop-color="{{ $color }}" stop-opacity="0.35" />
