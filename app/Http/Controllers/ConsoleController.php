@@ -164,6 +164,22 @@ class ConsoleController extends Controller
             $modelSpark[] = isset($modelDaySets[$dayKey]) ? count($modelDaySets[$dayKey]) : 0;
         }
 
+        $knowledgeSparkMap = array_fill_keys(array_keys($dailyUsageMap), 0);
+        foreach (KnowledgeDocument::where('created_at', '>=', $start30d->copy()->utc())->get(['created_at']) as $kd) {
+            $day = $kd->created_at?->timezone('Asia/Jakarta')->format('Y-m-d');
+            if ($day && isset($knowledgeSparkMap[$day])) {
+                $knowledgeSparkMap[$day]++;
+            }
+        }
+
+        $leadsSparkMap = array_fill_keys(array_keys($dailyUsageMap), 0);
+        foreach (Lead::where('created_at', '>=', $start30d->copy()->utc())->get(['created_at']) as $ld) {
+            $day = $ld->created_at?->timezone('Asia/Jakarta')->format('Y-m-d');
+            if ($day && isset($leadsSparkMap[$day])) {
+                $leadsSparkMap[$day]++;
+            }
+        }
+
         $sparklines = [
             'tasks' => array_values($taskSparkMap),
             'models' => $modelSpark,
@@ -171,7 +187,12 @@ class ConsoleController extends Controller
             'calls' => array_map(fn ($r) => $r['calls'], array_values($dailyUsageMap)),
             'messages' => array_values($msgSparkMap),
             'approvals' => array_values($approvalSparkMap),
+            'knowledge' => array_values($knowledgeSparkMap),
+            'leads' => array_values($leadsSparkMap),
         ];
+
+        $mcpTotalCount = McpServer::count();
+        $schedulesTotalCount = Schedule::count();
 
         // Task status breakdown
         $taskStatusCounts = [
@@ -195,8 +216,10 @@ class ConsoleController extends Controller
             'assistantsCount' => Assistant::where('is_active', true)->count(),
             'knowledgeCount' => KnowledgeDocument::where('is_active', true)->count(),
             'mcpCount' => McpServer::where('is_active', true)->count(),
+            'mcpTotalCount' => $mcpTotalCount,
             'leadsCount' => Lead::count(),
             'memoriesCount' => Memory::count(),
+            'schedulesTotalCount' => $schedulesTotalCount,
             'totalCalls30d' => $totalCalls30d,
             'successRate30d' => $totalCalls30d > 0 ? round(($successCalls30d / $totalCalls30d) * 100, 1) : 100,
             'avgLatency30d' => $totalCalls30d > 0 ? (int) round($durationSum30d / $totalCalls30d) : 0,

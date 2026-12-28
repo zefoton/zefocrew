@@ -99,9 +99,9 @@
 </div>
 
 <!-- Row 2: Interactive Token Usage Chart + Model/Division Donut -->
-<div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
     <!-- Interactive Usage Bar Chart -->
-    <div class="xl:col-span-8 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
+    <div class="lg:col-span-8 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
          x-data='{
             allDays: @json($usageSeries30d),
             windowDays: 14,
@@ -221,7 +221,7 @@
     </div>
 
     <!-- Interactive Donut Chart: Per Model & Per Division -->
-    <div class="xl:col-span-4 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
+    <div class="lg:col-span-4 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
          x-data='{
             tab: "model",
             models: @json($byModel),
@@ -316,9 +316,9 @@
 </div>
 
 <!-- Row 3: Channel Traffic (Equal Height) + Task Status & Ecosystem -->
-<div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
     <!-- Channel Traffic Chart (7 Days) -->
-    <div class="xl:col-span-6 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
+    <div class="lg:col-span-6 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
          x-data='{
             days: @json($messageSeries7d),
             channel: "all",
@@ -388,7 +388,7 @@
     </div>
 
     <!-- Task Status & Workspace Inventory -->
-    <div class="xl:col-span-6 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-5">
+    <div class="lg:col-span-6 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-5">
         <div class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <h2 class="font-display font-bold text-[17px] text-white">Status Tugas &amp; Ekosistem</h2>
@@ -420,22 +420,51 @@
             </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-[var(--zf-divider)]">
-            <a href="{{ route('console.knowledge') }}" class="min-w-0 overflow-hidden rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3 transition">
-                <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)] truncate">RAG Docs</p>
-                <p class="font-mono font-bold text-[16px] text-white mt-0.5 tabular-nums">{{ $knowledgeCount }}</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-[var(--zf-divider)]">
+            <a href="{{ route('console.knowledge') }}" class="min-w-0 overflow-hidden rounded-[14px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3.5 flex items-end justify-between gap-2 transition">
+                <div class="min-w-0">
+                    <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)] truncate">RAG Docs</p>
+                    <p class="font-mono font-bold text-[18px] text-white mt-0.5 tabular-nums">{{ $knowledgeCount }}</p>
+                    <span class="inline-block font-mono text-[10px] text-[#9EB2FF]">{{ $knowledgeCount > 0 ? 'Terindeks' : 'Kosong' }}</span>
+                </div>
+                <x-zf-sparkline :values="$sparklines['knowledge']" color="#9EB2FF" id="sp-eco-rag" />
             </a>
-            <a href="{{ route('console.mcp') }}" class="min-w-0 overflow-hidden rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3 transition">
-                <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)] truncate">MCP Aktif</p>
-                <p class="font-mono font-bold text-[16px] text-white mt-0.5 tabular-nums">{{ $mcpCount }}</p>
+
+            @php $mcpPct = $mcpTotalCount > 0 ? round(($mcpCount / $mcpTotalCount) * 100) : 0; @endphp
+            <a href="{{ route('console.mcp') }}" class="min-w-0 overflow-hidden rounded-[14px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3.5 flex flex-col justify-between gap-2 transition">
+                <div class="flex items-center justify-between gap-2">
+                    <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)] truncate">MCP Aktif</p>
+                    <span class="rounded-full px-2 py-0.5 font-mono text-[10px] {{ $mcpCount > 0 ? 'bg-[#00B67A]/15 text-[#00B67A]' : 'bg-[var(--zf-card)] text-[var(--zf-dim)]' }}">
+                        {{ $mcpCount > 0 ? 'Online' : 'Off' }}
+                    </span>
+                </div>
+                <p class="font-mono font-bold text-[18px] text-white tabular-nums">{{ $mcpCount }} <span class="text-[11px] font-normal text-[var(--zf-dim)]">/ {{ $mcpTotalCount }}</span></p>
+                <div class="w-full h-1.5 rounded-full bg-[var(--zf-card)] overflow-hidden">
+                    <div class="h-full bg-[#00B67A] rounded-full" style="width: {{ $mcpPct }}%"></div>
+                </div>
             </a>
-            <a href="{{ route('console.leads') }}" class="min-w-0 overflow-hidden rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3 transition">
-                <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)] truncate">Leads</p>
-                <p class="font-mono font-bold text-[16px] text-white mt-0.5 tabular-nums">{{ $leadsCount }}</p>
+
+            <a href="{{ route('console.leads') }}" class="min-w-0 overflow-hidden rounded-[14px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3.5 flex items-end justify-between gap-2 transition">
+                <div class="min-w-0">
+                    <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)] truncate">Leads CRM</p>
+                    <p class="font-mono font-bold text-[18px] text-white mt-0.5 tabular-nums">{{ $leadsCount }}</p>
+                    <span class="inline-block font-mono text-[10px] text-[#00B67A]">Tren 30H</span>
+                </div>
+                <x-zf-sparkline :values="$sparklines['leads']" color="#00B67A" id="sp-eco-leads" />
             </a>
-            <a href="{{ route('console.jobs') }}" class="min-w-0 overflow-hidden rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3 transition">
-                <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)] truncate">Routines</p>
-                <p class="font-mono font-bold text-[16px] text-white mt-0.5 tabular-nums">{{ $schedulesCount }}</p>
+
+            @php $schedPct = $schedulesTotalCount > 0 ? round(($schedulesCount / $schedulesTotalCount) * 100) : 0; @endphp
+            <a href="{{ route('console.jobs') }}" class="min-w-0 overflow-hidden rounded-[14px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3.5 flex flex-col justify-between gap-2 transition">
+                <div class="flex items-center justify-between gap-2">
+                    <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)] truncate">Routines</p>
+                    <span class="rounded-full px-2 py-0.5 font-mono text-[10px] {{ $schedulesCount > 0 ? 'bg-[#3B5BFF]/20 text-[#9EB2FF]' : 'bg-[var(--zf-card)] text-[var(--zf-dim)]' }}">
+                        {{ $schedulesCount > 0 ? 'Terjadwal' : 'Standby' }}
+                    </span>
+                </div>
+                <p class="font-mono font-bold text-[18px] text-white tabular-nums">{{ $schedulesCount }} <span class="text-[11px] font-normal text-[var(--zf-dim)]">/ {{ $schedulesTotalCount }}</span></p>
+                <div class="w-full h-1.5 rounded-full bg-[var(--zf-card)] overflow-hidden">
+                    <div class="h-full bg-[#3B5BFF] rounded-full" style="width: {{ $schedPct }}%"></div>
+                </div>
             </a>
         </div>
     </div>
@@ -456,8 +485,8 @@
 @endif
 
 <!-- Row 5: Live Tasks & Pending Approvals (Clean Equal-Height Alignment) -->
-<div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
-    <div class="xl:col-span-7 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col space-y-4"
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+    <div class="lg:col-span-7 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col space-y-4"
          x-data="{ statusFilter: 'all' }">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-display font-bold text-[16px] text-white">Live Tasks &amp; Cross-Review</h2>
@@ -488,7 +517,7 @@
         </div>
     </div>
 
-    <div class="xl:col-span-5 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col space-y-4">
+    <div class="lg:col-span-5 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col space-y-4">
         <div class="flex items-center justify-between">
             <h2 class="font-display font-bold text-[16px] text-white">Persetujuan Tertunda</h2>
             <a href="{{ route('console.inbox') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline">Semua →</a>
