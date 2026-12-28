@@ -6,8 +6,12 @@ use App\Models\Agent;
 use App\Models\AiModel;
 use App\Models\AiProvider;
 use App\Models\Approval;
+use App\Models\Assistant;
+use App\Models\KnowledgeDocument;
 use App\Models\Lead;
+use App\Models\McpServer;
 use App\Models\Memory;
+use App\Models\Message;
 use App\Models\Schedule;
 use App\Models\Task;
 use App\Models\TaskRun;
@@ -16,12 +20,125 @@ use App\Services\TokenBudgetService;
 use App\Services\WhatsAppCommandService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\View\View;
 
 class ConsoleController extends Controller
 {
     public function index(TokenBudgetService $tokenBudget): View
     {
+        $nowWib = Carbon::now('Asia/Jakarta');
+        $start30d = $nowWib->copy()->subDays(29)->startOfDay();
+        $start7d = $nowWib->copy()->subDays(6)->startOfDay();
+
+        // 30-day interactive usage series (Asia/Jakarta)
+        $dailyUsageMap = [];
+        for ($c = $start30d->copy(); $c->lte($nowWib); $c->addDay()) {
+            $k = $c->format('Y-m-d');
+            $dailyUsageMap[$k] = [
+                'date' => $k,
+                'label' => $c->format('d M'),
+                'prompt' => 0,
+                'completion' => 0,
+                'total' => 0,
+                'calls' => 0,
+                'duration_sum' => 0,
+                'avg_ms' => 0,
+            ];
+        }
+
+        $runs30d = TaskRun::where('created_at', '>=', $start30d->copy()->utc())
+            ->get(['prompt_tokens', 'completion_tokens', 'total_tokens', 'duration_ms', 'division', 'model', 'status', 'created_at']);
+
+        $totalCalls30d = $runs30d->count();
+        $successCalls30d = 0;
+        $totalTokens30d = 0;
+        $durationSum30d = 0;
+
+        foreach ($runs30d as $run) {
+            $totalTokens30d += (int) $run->total_tokens;
+            $durationSum30d += (int) $run->duration_ms;
+            if ($run->status === 'success') {
+                $successCalls30d++;
+            }
+
+            $day = $run->created_at?->timezone('Asia/Jakarta')->format('Y-m-d');
+            if ($day && isset($dailyUsageMap[$day])) {
+                $dailyUsageMap[$day]['prompt'] += (int) $run->prompt_tokens;
+                $dailyUsageMap[$day]['completion'] += (int) $run->completion_tokens;
+                $dailyUsageMap[$day]['total'] += (int) $run->total_tokens;
+                $dailyUsageMap[$day]['calls'] += 1;
+                $dailyUsageMap[$day]['duration_sum'] += (int) $run->duration_ms;
+            }
+        }
+
+        foreach ($dailyUsageMap as $k => $row) {
+            if ($row['calls'] > 0) {
+                $dailyUsageMap[$k]['avg_ms'] = (int) round($row['duration_sum'] / $row['calls']);
+            }
+            unset($dailyUsageMap[$k]['duration_sum']);
+        }
+
+        // Breakdown by Model & by Division (30d)
+        $byModel = $runs30d->groupBy('model')->map(function ($group, $modelName) {
+            $calls = $group->count();
+            return [
+                'name' => $modelName ?: 'unknown',
+                'tokens' => (int) $group->sum('total_tokens'),
+                'calls' => $calls,
+                'avg_ms' => $calls > 0 ? (int) round($group->avg('duration_ms')) : 0,
+            ];
+        })->sortByDesc('tokens')->values()->take(6)->all();
+
+        $byDivision = $runs30d->groupBy('division')->map(function ($group, $divName) {
+            $calls = $group->count();
+            return [
+                'name' => $divName ?: 'custom',
+                'tokens' => (int) $group->sum('total_tokens'),
+                'calls' => $calls,
+                'avg_ms' => $calls > 0 ? (int) round($group->avg('duration_ms')) : 0,
+            ];
+        })->sortByDesc('tokens')->values()->all();
+
+        // 7-day Message Traffic (WhatsApp & Telegram)
+        $msgMap = [];
+        for ($c = $start7d->copy(); $c->lte($nowWib); $c->addDay()) {
+            $k = $c->format('Y-m-d');
+            $msgMap[$k] = [
+                'date' => $k,
+                'label' => $c->format('d M'),
+                'wa_in' => 0,
+                'wa_out' => 0,
+                'tg_in' => 0,
+                'tg_out' => 0,
+            ];
+        }
+
+        $messages7d = Message::where('created_at', '>=', $start7d->copy()->utc())
+            ->get(['channel', 'direction', 'created_at']);
+
+        foreach ($messages7d as $msg) {
+            $day = $msg->created_at?->timezone('Asia/Jakarta')->format('Y-m-d');
+            if (! $day || ! isset($msgMap[$day])) {
+                continue;
+            }
+            $isOut = $msg->direction === 'outbound';
+            if ($msg->channel === 'telegram') {
+                $msgMap[$day][$isOut ? 'tg_out' : 'tg_in']++;
+            } else {
+                $msgMap[$day][$isOut ? 'wa_out' : 'wa_in']++;
+            }
+        }
+
+        // Task status breakdown
+        $taskStatusCounts = [
+            'completed' => Task::where('status', 'completed')->count(),
+            'running' => Task::where('status', 'running')->count(),
+            'in_review' => Task::where('status', 'in_review')->count(),
+            'queued' => Task::where('status', 'queued')->count(),
+            'failed' => Task::where('status', 'failed')->count(),
+        ];
+
         return view('console.index', [
             'dailyUsage' => $tokenBudget->getDailyUsage(),
             'dailyLimit' => $tokenBudget->getDailyLimit(),
@@ -32,6 +149,21 @@ class ConsoleController extends Controller
             'providersCount' => AiProvider::where('is_active', true)->count(),
             'modelsCount' => AiModel::where('is_active', true)->count(),
             'agentsCount' => Agent::where('is_active', true)->count(),
+            'assistantsCount' => Assistant::where('is_active', true)->count(),
+            'knowledgeCount' => KnowledgeDocument::where('is_active', true)->count(),
+            'mcpCount' => McpServer::where('is_active', true)->count(),
+            'leadsCount' => Lead::count(),
+            'memoriesCount' => Memory::count(),
+            'totalCalls30d' => $totalCalls30d,
+            'successRate30d' => $totalCalls30d > 0 ? round(($successCalls30d / $totalCalls30d) * 100, 1) : 100,
+            'avgLatency30d' => $totalCalls30d > 0 ? (int) round($durationSum30d / $totalCalls30d) : 0,
+            'totalTokens30d' => $totalTokens30d,
+            'messages7dTotal' => $messages7d->count(),
+            'usageSeries30d' => array_values($dailyUsageMap),
+            'byModel' => $byModel,
+            'byDivision' => $byDivision,
+            'messageSeries7d' => array_values($msgMap),
+            'taskStatusCounts' => $taskStatusCounts,
         ]);
     }
 
