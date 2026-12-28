@@ -69,30 +69,35 @@ class JobsController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:160'],
-            'frequency' => ['required', 'in:hourly,daily,weekly,monthly'],
             'run_once' => ['nullable', 'boolean'],
+            'frequency' => ['nullable', 'in:hourly,daily,weekly,monthly'],
             'time' => ['nullable', 'regex:/^\d{2}:\d{2}$/'],
             'day_of_week' => ['nullable', 'integer', 'min:0', 'max:6'],
             'day_of_month' => ['nullable', 'integer', 'min:1', 'max:28'],
             'prompt' => ['required', 'string', 'max:4000'],
         ]);
 
-        [$hour, $minute] = explode(':', $validated['time'] ?? '08:00');
-        $h = (int) $hour;
-        $m = (int) $minute;
-
-        $cron = match ($validated['frequency']) {
-            'hourly' => "{$m} * * * *",
-            'daily' => "{$m} {$h} * * *",
-            'weekly' => "{$m} {$h} * * " . (int) ($validated['day_of_week'] ?? 1),
-            'monthly' => "{$m} {$h} " . (int) ($validated['day_of_month'] ?? 1) . ' * *',
-        };
-
         $runOnce = (bool) ($validated['run_once'] ?? false);
+
+        if ($runOnce) {
+            $cron = '* * * * *';
+        } else {
+            $freq = $validated['frequency'] ?? 'daily';
+            [$hour, $minute] = explode(':', $validated['time'] ?? '08:00');
+            $h = (int) $hour;
+            $m = (int) $minute;
+
+            $cron = match ($freq) {
+                'hourly' => "{$m} * * * *",
+                'daily' => "{$m} {$h} * * *",
+                'weekly' => "{$m} {$h} * * " . (int) ($validated['day_of_week'] ?? 1),
+                'monthly' => "{$m} {$h} " . (int) ($validated['day_of_month'] ?? 1) . ' * *',
+            };
+        }
 
         Schedule::create([
             'name' => $validated['name'],
-            'type' => $runOnce ? 'once' : $validated['frequency'],
+            'type' => $runOnce ? 'once' : ($validated['frequency'] ?? 'daily'),
             'cron_expression' => $cron,
             'prompt' => $validated['prompt'],
             'run_once' => $runOnce,

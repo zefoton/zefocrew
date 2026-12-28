@@ -12,8 +12,8 @@
     $dateOpts = collect(range(1, 28))->mapWithKeys(fn ($d) => [(string) $d => "Tanggal {$d}"])->toArray();
 @endphp
 
-<div x-data="{ addJobOpen: false, freq: 'daily' }"
-     @zf-change.window="if ($event.detail.name === 'frequency') freq = $event.detail.value"
+<div x-data="{ addJobOpen: false, freq: 'daily', runOnce: '0' }"
+     @zf-change.window="if ($event.detail.name === 'frequency') freq = $event.detail.value; if ($event.detail.name === 'run_once') runOnce = $event.detail.value;"
      class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
@@ -49,29 +49,33 @@
                     <input type="text" name="name" required placeholder="mis. Audit Mingguan"
                            class="w-full rounded-[12px] bg-[var(--zf-canvas)] border border-[var(--zf-border)] px-3.5 py-2.5 text-[13px] text-white">
                 </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div class="space-y-1.5">
-                        <label class="block text-[11px] font-mono uppercase text-[var(--zf-dim)]">Frekuensi</label>
-                        <x-zf-select name="frequency" :options="$freqOpts" value="daily" />
-                    </div>
-                    <div x-show="freq !== 'hourly'" class="space-y-1.5">
-                        <label class="block text-[11px] font-mono uppercase text-[var(--zf-dim)]">Jam Eksekusi (WIB)</label>
-                        <input type="time" name="time" value="08:00"
-                               class="w-full rounded-[12px] bg-[var(--zf-canvas)] border border-[var(--zf-border)] px-3.5 py-2.5 text-[13px] font-mono text-white">
-                    </div>
-                </div>
-                <div x-show="freq === 'weekly'" style="display: none;" class="space-y-1.5">
-                    <label class="block text-[11px] font-mono uppercase text-[var(--zf-dim)]">Hari</label>
-                    <x-zf-select name="day_of_week" :options="$dayOpts" value="1" />
-                </div>
-                <div x-show="freq === 'monthly'" style="display: none;" class="space-y-1.5">
-                    <label class="block text-[11px] font-mono uppercase text-[var(--zf-dim)]">Tanggal</label>
-                    <x-zf-select name="day_of_month" :options="$dateOpts" value="1" />
-                </div>
                 <div class="space-y-1.5">
                     <label class="block text-[11px] font-mono uppercase text-[var(--zf-dim)]">Mode Eksekusi</label>
                     <x-zf-select name="run_once" :options="$modeOpts" value="0" />
-                    <p class="text-[11px] text-[var(--zf-dim)]">Jika memilih Sekali Jalan (1x), jadwal otomatis dinonaktifkan setelah selesai dieksekusi dan bisa diaktifkan lagi dari halaman Riwayat 1x &amp; Nonaktif.</p>
+                    <p x-show="runOnce === '1'" style="display: none;" class="text-[11px] text-[var(--zf-dim)]">
+                        Tugas akan berjalan otomatis 1 kali lalu dinonaktifkan dan masuk ke halaman Riwayat 1x &amp; Nonaktif.
+                    </p>
+                </div>
+                <div x-show="runOnce === '0'" class="space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="space-y-1.5">
+                            <label class="block text-[11px] font-mono uppercase text-[var(--zf-dim)]">Frekuensi</label>
+                            <x-zf-select name="frequency" :options="$freqOpts" value="daily" />
+                        </div>
+                        <div x-show="freq !== 'hourly'" class="space-y-1.5">
+                            <label class="block text-[11px] font-mono uppercase text-[var(--zf-dim)]">Jam Eksekusi (WIB)</label>
+                            <input type="time" name="time" value="08:00"
+                                   class="w-full rounded-[12px] bg-[var(--zf-canvas)] border border-[var(--zf-border)] px-3.5 py-2.5 text-[13px] font-mono text-white">
+                        </div>
+                    </div>
+                    <div x-show="freq === 'weekly'" style="display: none;" class="space-y-1.5">
+                        <label class="block text-[11px] font-mono uppercase text-[var(--zf-dim)]">Hari</label>
+                        <x-zf-select name="day_of_week" :options="$dayOpts" value="1" />
+                    </div>
+                    <div x-show="freq === 'monthly'" style="display: none;" class="space-y-1.5">
+                        <label class="block text-[11px] font-mono uppercase text-[var(--zf-dim)]">Tanggal</label>
+                        <x-zf-select name="day_of_month" :options="$dateOpts" value="1" />
+                    </div>
                 </div>
                 <div class="space-y-1.5">
                     <label class="block text-[11px] font-mono uppercase text-[var(--zf-dim)]">Instruksi Prompt</label>
