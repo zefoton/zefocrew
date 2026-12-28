@@ -54,6 +54,9 @@ class ConsoleController extends Controller
         $successCalls30d = 0;
         $totalTokens30d = 0;
         $durationSum30d = 0;
+        $todayStr = $nowWib->format('Y-m-d');
+        $hourlyTokensToday = array_fill(0, 24, 0);
+        $callsHistogramMap = array_fill_keys(array_keys($dailyUsageMap), ['success' => 0, 'failed' => 0]);
 
         foreach ($runs30d as $run) {
             $totalTokens30d += (int) $run->total_tokens;
@@ -62,13 +65,23 @@ class ConsoleController extends Controller
                 $successCalls30d++;
             }
 
-            $day = $run->created_at?->timezone('Asia/Jakarta')->format('Y-m-d');
+            $runWib = $run->created_at?->timezone('Asia/Jakarta');
+            $day = $runWib?->format('Y-m-d');
             if ($day && isset($dailyUsageMap[$day])) {
                 $dailyUsageMap[$day]['prompt'] += (int) $run->prompt_tokens;
                 $dailyUsageMap[$day]['completion'] += (int) $run->completion_tokens;
                 $dailyUsageMap[$day]['total'] += (int) $run->total_tokens;
                 $dailyUsageMap[$day]['calls'] += 1;
                 $dailyUsageMap[$day]['duration_sum'] += (int) $run->duration_ms;
+
+                if ($run->status === 'success') {
+                    $callsHistogramMap[$day]['success']++;
+                } else {
+                    $callsHistogramMap[$day]['failed']++;
+                }
+            }
+            if ($day === $todayStr && $runWib) {
+                $hourlyTokensToday[(int) $runWib->format('G')] += (int) $run->total_tokens;
             }
         }
 
@@ -120,13 +133,15 @@ class ConsoleController extends Controller
         $messages7d = $messages30d->filter(fn ($m) => $m->created_at && $m->created_at->gte($start7d->copy()->utc()));
 
         $msgSparkMap = array_fill_keys(array_keys($dailyUsageMap), 0);
+        $msgHistogramMap = array_fill_keys(array_keys($dailyUsageMap), ['in' => 0, 'out' => 0]);
         foreach ($messages30d as $msg) {
             $day = $msg->created_at?->timezone('Asia/Jakarta')->format('Y-m-d');
+            $isOut = $msg->direction === 'outbound';
             if ($day && isset($msgSparkMap[$day])) {
                 $msgSparkMap[$day]++;
+                $msgHistogramMap[$day][$isOut ? 'out' : 'in']++;
             }
             if ($day && isset($msgMap[$day])) {
-                $isOut = $msg->direction === 'outbound';
                 if ($msg->channel === 'telegram') {
                     $msgMap[$day][$isOut ? 'tg_out' : 'tg_in']++;
                 } else {
@@ -191,6 +206,13 @@ class ConsoleController extends Controller
             'leads' => array_values($leadsSparkMap),
         ];
 
+        $modelsByProvider = AiProvider::where('is_active', true)
+            ->withCount(['models' => fn ($q) => $q->where('is_active', true)])
+            ->get()
+            ->map(fn ($p) => ['name' => $p->name, 'count' => (int) $p->models_count])
+            ->values()
+            ->all();
+
         $mcpTotalCount = McpServer::count();
         $schedulesTotalCount = Schedule::count();
 
@@ -232,6 +254,10 @@ class ConsoleController extends Controller
             'messageSeries7d' => array_values($msgMap),
             'taskStatusCounts' => $taskStatusCounts,
             'sparklines' => $sparklines,
+            'hourlyTokensToday' => $hourlyTokensToday,
+            'callsHistogram30d' => array_values($callsHistogramMap),
+            'msgHistogram30d' => array_values($msgHistogramMap),
+            'modelsByProvider' => $modelsByProvider,
         ]);
     }
 

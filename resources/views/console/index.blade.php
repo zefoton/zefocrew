@@ -13,9 +13,14 @@
     $totalTasksAll = array_sum($taskStatusCounts);
 @endphp
 
-<!-- 6-Card KPI Strip (3x2 Grid with 30-Day Bottom-Right Area Sparklines) -->
+<!-- 6-Card KPI Strip (3x2 Grid with Tailored Micro-Charts) -->
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-    <!-- Card 1: Agents & Assistants -->
+    <!-- Card 1: Agents & Assistants (Stacked Horizontal Bar) -->
+    @php
+        $aaTotal = max(1, $agentsCount + $assistantsCount);
+        $agentPct = round(($agentsCount / $aaTotal) * 100);
+        $astPct = 100 - $agentPct;
+    @endphp
     <div class="zf-bento-card p-5 flex flex-col justify-between gap-3">
         <div>
             <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Agents &amp; Assistants</p>
@@ -23,27 +28,63 @@
                 {{ $agentsCount }} <span class="text-[13px] font-normal text-[var(--zf-muted)]">agent · {{ $assistantsCount }} assistant</span>
             </p>
         </div>
-        <div class="flex items-end justify-between gap-3">
-            <a href="{{ route('console.org') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline">Buka Org Chart →</a>
-            <x-zf-sparkline :values="$sparklines['tasks']" color="#3B5BFF" id="sp-agents" />
+        <div class="space-y-2">
+            <div class="w-full h-2 rounded-full bg-[var(--zf-surface)] overflow-hidden flex">
+                <div class="h-full bg-[#3B5BFF]" style="width: {{ $agentPct }}%" title="Agents: {{ $agentsCount }}"></div>
+                <div class="h-full bg-[#00B67A]" style="width: {{ $astPct }}%" title="Assistants: {{ $assistantsCount }}"></div>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+                <a href="{{ route('console.org') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline whitespace-nowrap">Buka Org Chart →</a>
+                <span class="text-[11px] font-mono text-[var(--zf-dim)] whitespace-nowrap">{{ $agentPct }}% / {{ $astPct }}%</span>
+            </div>
         </div>
     </div>
 
-    <!-- Card 2: Models & Providers -->
+    <!-- Card 2: Models & Providers (Mini Donut >= 2 providers, Dot Matrix for 1 provider) -->
     <div class="zf-bento-card p-5 flex flex-col justify-between gap-3">
-        <div>
-            <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Models &amp; Providers</p>
-            <p class="font-mono font-bold text-[24px] tabular-nums text-white mt-1">
-                {{ $modelsCount }} <span class="text-[13px] font-normal text-[var(--zf-muted)]">model · {{ $providersCount }} provider</span>
-            </p>
+        <div class="flex items-start justify-between gap-3">
+            <div>
+                <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Models &amp; Providers</p>
+                <p class="font-mono font-bold text-[24px] tabular-nums text-white mt-1">
+                    {{ $modelsCount }} <span class="text-[13px] font-normal text-[var(--zf-muted)]">model · {{ $providersCount }} prov</span>
+                </p>
+            </div>
+            @if (count($modelsByProvider) >= 2 && $modelsCount > 0)
+                @php
+                    $circ = 2 * M_PI * 16;
+                    $offset = 0;
+                    $pColors = ['#3B5BFF', '#00B67A', '#F6B94E', '#9EB2FF', '#8B5CF6'];
+                @endphp
+                <svg width="44" height="44" viewBox="0 0 44 44" class="w-11 h-11 -rotate-90 shrink-0" aria-hidden="true">
+                    <circle cx="22" cy="22" r="16" fill="none" stroke="var(--zf-surface)" stroke-width="6" />
+                    @foreach ($modelsByProvider as $pi => $provItem)
+                        @php
+                            $len = ($provItem['count'] / max(1, $modelsCount)) * $circ;
+                        @endphp
+                        <circle cx="22" cy="22" r="16" fill="none"
+                                stroke="{{ $pColors[$pi % count($pColors)] }}"
+                                stroke-width="6"
+                                stroke-dasharray="{{ round($len, 2) }} {{ round($circ, 2) }}"
+                                stroke-dashoffset="{{ round(-$offset, 2) }}" />
+                        @php $offset += $len; @endphp
+                    @endforeach
+                </svg>
+            @else
+                @php $dotSlots = max(9, min(12, $modelsCount)); @endphp
+                <div class="grid grid-cols-4 gap-1.5 pt-1 shrink-0" title="{{ $modelsCount }} model aktif">
+                    @for ($d = 1; $d <= $dotSlots; $d++)
+                        <span class="w-2 h-2 rounded-full {{ $d <= $modelsCount ? 'bg-[#9EB2FF] shadow-[0_0_6px_rgba(158,178,255,0.65)]' : 'bg-[var(--zf-surface)] border border-[var(--zf-border)]' }}"></span>
+                    @endfor
+                </div>
+            @endif
         </div>
-        <div class="flex items-end justify-between gap-3">
-            <a href="{{ route('console.models') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline">Kelola Models →</a>
-            <x-zf-sparkline :values="$sparklines['models']" color="#9EB2FF" id="sp-models" />
+        <div class="flex items-center justify-between gap-3">
+            <a href="{{ route('console.models') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline whitespace-nowrap">Kelola Models →</a>
+            <span class="text-[11px] font-mono text-[var(--zf-dim)] whitespace-nowrap">{{ $providersCount }} aktif</span>
         </div>
     </div>
 
-    <!-- Card 3: Token Budget Hari Ini (Progress line kept + 30d area chart below the line) -->
+    <!-- Card 3: Token Budget Hari Ini (Progress line + Hourly Today Area Sparkline below) -->
     <div class="zf-bento-card p-5 flex flex-col justify-between gap-2.5">
         <div class="space-y-2">
             <div class="flex items-center justify-between gap-2">
@@ -56,52 +97,110 @@
             </div>
         </div>
         <div class="flex items-end justify-between gap-3 pt-0.5">
-            <p class="text-[11px] font-mono text-[var(--zf-dim)]">Limit: {{ number_format($dailyLimit) }} · 30H</p>
-            <x-zf-sparkline :values="$sparklines['tokens']" color="#00B67A" id="sp-tokens" />
+            <p class="text-[11px] font-mono text-[var(--zf-dim)] whitespace-nowrap">Limit {{ number_format($dailyLimit) }} · Per Jam</p>
+            <x-zf-sparkline :values="$hourlyTokensToday" color="#00B67A" id="sp-tokens-hourly" />
         </div>
     </div>
 
-    <!-- Card 4: AI Calls (30 Hari) -->
+    <!-- Card 4: AI Calls (30 Hari) (Bar Sparkline / Mini Histogram green=ok, red=failed) -->
+    @php
+        $maxCallsDay = 1;
+        foreach ($callsHistogram30d as $ch) {
+            $t = $ch['success'] + $ch['failed'];
+            if ($t > $maxCallsDay) $maxCallsDay = $t;
+        }
+    @endphp
     <div class="zf-bento-card p-5 flex flex-col justify-between gap-3">
         <div>
             <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">AI Calls (30 Hari)</p>
             <p class="font-mono font-bold text-[24px] tabular-nums text-white mt-1">{{ number_format($totalCalls30d) }}</p>
         </div>
         <div class="flex items-end justify-between gap-3">
-            <p class="text-[11px] font-mono text-[#00B67A]">Success {{ $successRate30d }}% · {{ number_format($avgLatency30d) }} ms</p>
-            <x-zf-sparkline :values="$sparklines['calls']" color="#00B67A" id="sp-calls" />
+            <p class="text-[11px] font-mono text-[#00B67A] whitespace-nowrap">Success {{ $successRate30d }}% · {{ number_format($avgLatency30d) }} ms</p>
+            <div class="w-24 h-8 flex items-end gap-[2px] shrink-0" aria-hidden="true">
+                @foreach ($callsHistogram30d as $ch)
+                    @php
+                        $tot = $ch['success'] + $ch['failed'];
+                        $hPct = $tot > 0 ? max(18, round(($tot / $maxCallsDay) * 100)) : 8;
+                        $barCls = $ch['failed'] > 0 ? 'bg-[#EF4444]' : ($tot > 0 ? 'bg-[#00B67A]' : 'bg-[var(--zf-border)]/40');
+                    @endphp
+                    <div class="flex-1 rounded-t-[2px] {{ $barCls }}" style="height: {{ $hPct }}%"></div>
+                @endforeach
+            </div>
         </div>
     </div>
 
-    <!-- Card 5: Pesan Channel (30 Hari) -->
+    <!-- Card 5: Pesan Channel (30 Hari) (Stacked Bar Sparkline Inbound vs Outbound) -->
+    @php
+        $maxMsgDay = 1;
+        foreach ($msgHistogram30d as $mh) {
+            $t = $mh['in'] + $mh['out'];
+            if ($t > $maxMsgDay) $maxMsgDay = $t;
+        }
+    @endphp
     <div class="zf-bento-card p-5 flex flex-col justify-between gap-3">
         <div>
             <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Pesan Channel (30 Hari)</p>
             <p class="font-mono font-bold text-[24px] tabular-nums text-white mt-1">{{ number_format($messages30dTotal) }}</p>
         </div>
         <div class="flex items-end justify-between gap-3">
-            <a href="{{ route('console.whatsapp.logs') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline">Log Pesan →</a>
-            <x-zf-sparkline :values="$sparklines['messages']" color="#3B5BFF" id="sp-messages" />
+            <a href="{{ route('console.whatsapp.logs') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline whitespace-nowrap">Log Pesan →</a>
+            <div class="w-24 h-8 flex items-end gap-[2px] shrink-0" aria-hidden="true">
+                @foreach ($msgHistogram30d as $mh)
+                    @php
+                        $tot = $mh['in'] + $mh['out'];
+                        $hPct = $tot > 0 ? max(18, round(($tot / $maxMsgDay) * 100)) : 8;
+                        $inPct = $tot > 0 ? round(($mh['in'] / $tot) * 100) : 0;
+                        $outPct = $tot > 0 ? (100 - $inPct) : 0;
+                    @endphp
+                    <div class="flex-1 flex flex-col justify-end rounded-t-[2px] overflow-hidden" style="height: {{ $hPct }}%">
+                        @if ($tot > 0)
+                            @if ($mh['out'] > 0)
+                                <div class="w-full bg-[#00B67A]" style="height: {{ $outPct }}%"></div>
+                            @endif
+                            @if ($mh['in'] > 0)
+                                <div class="w-full bg-[#3B5BFF]" style="height: {{ $inPct }}%"></div>
+                            @endif
+                        @else
+                            <div class="w-full h-full bg-[var(--zf-border)]/40"></div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
         </div>
     </div>
 
-    <!-- Card 6: Pending Approvals -->
+    <!-- Card 6: Pending Approvals (Dynamic Status Indicator) -->
+    @php $pendingCount = $approvals->count(); @endphp
     <div class="zf-bento-card p-5 flex flex-col justify-between gap-3">
-        <div>
-            <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Pending Approvals</p>
-            <p class="font-mono font-bold text-[24px] tabular-nums mt-1 {{ $approvals->count() > 0 ? 'text-[var(--zf-warn)]' : 'text-white' }}">{{ $approvals->count() }}</p>
+        <div class="flex items-start justify-between gap-2">
+            <div>
+                <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Pending Approvals</p>
+                <p class="font-mono font-bold text-[24px] tabular-nums mt-1 {{ $pendingCount > 0 ? 'text-[var(--zf-warn)]' : 'text-white' }}">{{ $pendingCount }}</p>
+            </div>
+            @if ($pendingCount === 0)
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-[#00B67A]/15 border border-[#00B67A]/30 px-2.5 py-1 font-mono text-[10px] text-[#00B67A] whitespace-nowrap">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#00B67A]"></span>
+                    All clear
+                </span>
+            @else
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-[#F6B94E]/15 border border-[#F6B94E]/40 px-2.5 py-1 font-mono text-[10px] text-[#F6B94E] whitespace-nowrap">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#F6B94E] animate-pulse"></span>
+                    Butuh Aksi
+                </span>
+            @endif
         </div>
-        <div class="flex items-end justify-between gap-3">
-            <a href="{{ route('console.inbox') }}" class="text-[12px] font-mono text-[var(--zf-muted)] hover:text-white">Proses Approvals →</a>
-            <x-zf-sparkline :values="$sparklines['approvals']" color="#F6B94E" id="sp-approvals" />
+        <div class="flex items-center justify-between gap-3">
+            <a href="{{ route('console.inbox') }}" class="text-[12px] font-mono text-[var(--zf-muted)] hover:text-white whitespace-nowrap">Proses Approvals →</a>
+            <span class="text-[11px] font-mono text-[var(--zf-dim)] whitespace-nowrap">{{ $pendingCount > 0 ? 'OK / BATAL' : 'Antrean kosong' }}</span>
         </div>
     </div>
 </div>
 
-<!-- Row 2: Interactive Token Usage Chart + Model/Division Donut (Full-Width Clean Stack) -->
-<div class="grid grid-cols-1 gap-6">
+<!-- Row 2: ONLY Interactive Token Usage Chart + Model/Division Donut as 2 Columns -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
     <!-- Interactive Usage Bar Chart -->
-    <div class="min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
+    <div class="lg:col-span-8 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
          x-data='{
             allDays: @json($usageSeries30d),
             windowDays: 14,
@@ -221,7 +320,7 @@
     </div>
 
     <!-- Interactive Donut Chart: Per Model & Per Division -->
-    <div class="min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
+    <div class="lg:col-span-4 min-w-0 overflow-hidden rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 flex flex-col justify-between space-y-4"
          x-data='{
             tab: "model",
             models: @json($byModel),
