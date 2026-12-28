@@ -114,21 +114,64 @@ class ConsoleController extends Controller
             ];
         }
 
-        $messages7d = Message::where('created_at', '>=', $start7d->copy()->utc())
+        $messages30d = Message::where('created_at', '>=', $start30d->copy()->utc())
             ->get(['channel', 'direction', 'created_at']);
 
-        foreach ($messages7d as $msg) {
+        $messages7d = $messages30d->filter(fn ($m) => $m->created_at && $m->created_at->gte($start7d->copy()->utc()));
+
+        $msgSparkMap = array_fill_keys(array_keys($dailyUsageMap), 0);
+        foreach ($messages30d as $msg) {
             $day = $msg->created_at?->timezone('Asia/Jakarta')->format('Y-m-d');
-            if (! $day || ! isset($msgMap[$day])) {
-                continue;
+            if ($day && isset($msgSparkMap[$day])) {
+                $msgSparkMap[$day]++;
             }
-            $isOut = $msg->direction === 'outbound';
-            if ($msg->channel === 'telegram') {
-                $msgMap[$day][$isOut ? 'tg_out' : 'tg_in']++;
-            } else {
-                $msgMap[$day][$isOut ? 'wa_out' : 'wa_in']++;
+            if ($day && isset($msgMap[$day])) {
+                $isOut = $msg->direction === 'outbound';
+                if ($msg->channel === 'telegram') {
+                    $msgMap[$day][$isOut ? 'tg_out' : 'tg_in']++;
+                } else {
+                    $msgMap[$day][$isOut ? 'wa_out' : 'wa_in']++;
+                }
             }
         }
+
+        // 30-day sparklines for Tasks, Distinct Models per day, and Approvals
+        $taskSparkMap = array_fill_keys(array_keys($dailyUsageMap), 0);
+        foreach (Task::where('created_at', '>=', $start30d->copy()->utc())->get(['created_at']) as $t) {
+            $day = $t->created_at?->timezone('Asia/Jakarta')->format('Y-m-d');
+            if ($day && isset($taskSparkMap[$day])) {
+                $taskSparkMap[$day]++;
+            }
+        }
+
+        $approvalSparkMap = array_fill_keys(array_keys($dailyUsageMap), 0);
+        foreach (Approval::where('created_at', '>=', $start30d->copy()->utc())->get(['created_at']) as $ap) {
+            $day = $ap->created_at?->timezone('Asia/Jakarta')->format('Y-m-d');
+            if ($day && isset($approvalSparkMap[$day])) {
+                $approvalSparkMap[$day]++;
+            }
+        }
+
+        $modelDaySets = [];
+        foreach ($runs30d as $run) {
+            $day = $run->created_at?->timezone('Asia/Jakarta')->format('Y-m-d');
+            if ($day && isset($dailyUsageMap[$day])) {
+                $modelDaySets[$day][$run->model ?: 'unknown'] = true;
+            }
+        }
+        $modelSpark = [];
+        foreach (array_keys($dailyUsageMap) as $dayKey) {
+            $modelSpark[] = isset($modelDaySets[$dayKey]) ? count($modelDaySets[$dayKey]) : 0;
+        }
+
+        $sparklines = [
+            'tasks' => array_values($taskSparkMap),
+            'models' => $modelSpark,
+            'tokens' => array_map(fn ($r) => $r['total'], array_values($dailyUsageMap)),
+            'calls' => array_map(fn ($r) => $r['calls'], array_values($dailyUsageMap)),
+            'messages' => array_values($msgSparkMap),
+            'approvals' => array_values($approvalSparkMap),
+        ];
 
         // Task status breakdown
         $taskStatusCounts = [
@@ -159,11 +202,13 @@ class ConsoleController extends Controller
             'avgLatency30d' => $totalCalls30d > 0 ? (int) round($durationSum30d / $totalCalls30d) : 0,
             'totalTokens30d' => $totalTokens30d,
             'messages7dTotal' => $messages7d->count(),
+            'messages30dTotal' => $messages30d->count(),
             'usageSeries30d' => array_values($dailyUsageMap),
             'byModel' => $byModel,
             'byDivision' => $byDivision,
             'messageSeries7d' => array_values($msgMap),
             'taskStatusCounts' => $taskStatusCounts,
+            'sparklines' => $sparklines,
         ]);
     }
 

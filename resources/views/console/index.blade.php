@@ -13,55 +13,95 @@
     $totalTasksAll = array_sum($taskStatusCounts);
 @endphp
 
-<!-- 6-Card KPI Strip -->
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
-    <div class="zf-bento-card p-5 space-y-1.5">
-        <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Agents &amp; Assistants</p>
-        <p class="font-mono font-bold text-[22px] tabular-nums text-white">{{ $agentsCount }} <span class="text-[12px] font-normal text-[var(--zf-muted)]">· {{ $assistantsCount }} ast</span></p>
-        <a href="{{ route('console.org') }}" class="inline-block text-[11px] font-mono text-[#9EB2FF] hover:underline">Buka Org Chart →</a>
-    </div>
-
-    <div class="zf-bento-card p-5 space-y-1.5">
-        <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Models &amp; Providers</p>
-        <p class="font-mono font-bold text-[22px] tabular-nums text-white">{{ $modelsCount }} <span class="text-[12px] font-normal text-[var(--zf-muted)]">· {{ $providersCount }} prov</span></p>
-        <a href="{{ route('console.models') }}" class="inline-block text-[11px] font-mono text-[#9EB2FF] hover:underline">Kelola Models →</a>
-    </div>
-
-    <div class="zf-bento-card p-5 space-y-1.5">
-        <div class="flex items-center justify-between gap-2">
-            <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Token Hari Ini</p>
-            <span class="font-mono text-[11px] text-white">{{ $usagePercent }}%</span>
+<!-- 6-Card KPI Strip (3x2 Grid with 30-Day Bottom-Right Area Sparklines) -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    <!-- Card 1: Agents & Assistants -->
+    <div class="zf-bento-card p-5 flex flex-col justify-between gap-3">
+        <div>
+            <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Agents &amp; Assistants</p>
+            <p class="font-mono font-bold text-[24px] tabular-nums text-white mt-1">
+                {{ $agentsCount }} <span class="text-[13px] font-normal text-[var(--zf-muted)]">agent · {{ $assistantsCount }} assistant</span>
+            </p>
         </div>
-        <p class="font-mono font-bold text-[22px] tabular-nums text-white">{{ number_format($dailyUsage) }}</p>
-        <div class="w-full h-1.5 rounded-full bg-[var(--zf-surface)] overflow-hidden">
-            <div class="h-full {{ $budgetBarColor }} transition-all" style="width: {{ min(100, $usagePercent) }}%"></div>
+        <div class="flex items-end justify-between gap-3">
+            <a href="{{ route('console.org') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline">Buka Org Chart →</a>
+            <x-zf-sparkline :values="$sparklines['tasks']" color="#3B5BFF" id="sp-agents" />
         </div>
-        <p class="text-[11px] font-mono text-[var(--zf-dim)]">Limit: {{ number_format($dailyLimit) }}</p>
     </div>
 
-    <div class="zf-bento-card p-5 space-y-1.5">
-        <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">AI Calls (30 Hari)</p>
-        <p class="font-mono font-bold text-[22px] tabular-nums text-white">{{ number_format($totalCalls30d) }}</p>
-        <p class="text-[11px] font-mono text-[#00B67A]">Success {{ $successRate30d }}% · {{ number_format($avgLatency30d) }} ms</p>
+    <!-- Card 2: Models & Providers -->
+    <div class="zf-bento-card p-5 flex flex-col justify-between gap-3">
+        <div>
+            <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Models &amp; Providers</p>
+            <p class="font-mono font-bold text-[24px] tabular-nums text-white mt-1">
+                {{ $modelsCount }} <span class="text-[13px] font-normal text-[var(--zf-muted)]">model · {{ $providersCount }} provider</span>
+            </p>
+        </div>
+        <div class="flex items-end justify-between gap-3">
+            <a href="{{ route('console.models') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline">Kelola Models →</a>
+            <x-zf-sparkline :values="$sparklines['models']" color="#9EB2FF" id="sp-models" />
+        </div>
     </div>
 
-    <div class="zf-bento-card p-5 space-y-1.5">
-        <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Pesan Channel (7H)</p>
-        <p class="font-mono font-bold text-[22px] tabular-nums text-white">{{ number_format($messages7dTotal) }}</p>
-        <a href="{{ route('console.whatsapp.logs') }}" class="inline-block text-[11px] font-mono text-[#9EB2FF] hover:underline">Lihat Log Pesan →</a>
+    <!-- Card 3: Token Budget Hari Ini (Progress line kept + 30d area chart below the line) -->
+    <div class="zf-bento-card p-5 flex flex-col justify-between gap-2.5">
+        <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+                <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Token Hari Ini</p>
+                <span class="font-mono text-[11px] text-white">{{ $usagePercent }}%</span>
+            </div>
+            <p class="font-mono font-bold text-[24px] tabular-nums text-white leading-none">{{ number_format($dailyUsage) }}</p>
+            <div class="w-full h-1.5 rounded-full bg-[var(--zf-surface)] overflow-hidden">
+                <div class="h-full {{ $budgetBarColor }} transition-all" style="width: {{ min(100, $usagePercent) }}%"></div>
+            </div>
+        </div>
+        <div class="flex items-end justify-between gap-3 pt-0.5">
+            <p class="text-[11px] font-mono text-[var(--zf-dim)]">Limit: {{ number_format($dailyLimit) }} · 30H</p>
+            <x-zf-sparkline :values="$sparklines['tokens']" color="#00B67A" id="sp-tokens" />
+        </div>
     </div>
 
-    <div class="zf-bento-card p-5 space-y-1.5">
-        <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Pending Approvals</p>
-        <p class="font-mono font-bold text-[22px] tabular-nums {{ $approvals->count() > 0 ? 'text-[var(--zf-warn)]' : 'text-white' }}">{{ $approvals->count() }}</p>
-        <a href="{{ route('console.inbox') }}" class="inline-block text-[11px] font-mono text-[var(--zf-muted)] hover:text-white">Proses Approvals →</a>
+    <!-- Card 4: AI Calls (30 Hari) -->
+    <div class="zf-bento-card p-5 flex flex-col justify-between gap-3">
+        <div>
+            <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">AI Calls (30 Hari)</p>
+            <p class="font-mono font-bold text-[24px] tabular-nums text-white mt-1">{{ number_format($totalCalls30d) }}</p>
+        </div>
+        <div class="flex items-end justify-between gap-3">
+            <p class="text-[11px] font-mono text-[#00B67A]">Success {{ $successRate30d }}% · {{ number_format($avgLatency30d) }} ms</p>
+            <x-zf-sparkline :values="$sparklines['calls']" color="#00B67A" id="sp-calls" />
+        </div>
+    </div>
+
+    <!-- Card 5: Pesan Channel (30 Hari) -->
+    <div class="zf-bento-card p-5 flex flex-col justify-between gap-3">
+        <div>
+            <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Pesan Channel (30 Hari)</p>
+            <p class="font-mono font-bold text-[24px] tabular-nums text-white mt-1">{{ number_format($messages30dTotal) }}</p>
+        </div>
+        <div class="flex items-end justify-between gap-3">
+            <a href="{{ route('console.whatsapp.logs') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline">Log Pesan →</a>
+            <x-zf-sparkline :values="$sparklines['messages']" color="#3B5BFF" id="sp-messages" />
+        </div>
+    </div>
+
+    <!-- Card 6: Pending Approvals -->
+    <div class="zf-bento-card p-5 flex flex-col justify-between gap-3">
+        <div>
+            <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Pending Approvals</p>
+            <p class="font-mono font-bold text-[24px] tabular-nums mt-1 {{ $approvals->count() > 0 ? 'text-[var(--zf-warn)]' : 'text-white' }}">{{ $approvals->count() }}</p>
+        </div>
+        <div class="flex items-end justify-between gap-3">
+            <a href="{{ route('console.inbox') }}" class="text-[12px] font-mono text-[var(--zf-muted)] hover:text-white">Proses Approvals →</a>
+            <x-zf-sparkline :values="$sparklines['approvals']" color="#F6B94E" id="sp-approvals" />
+        </div>
     </div>
 </div>
 
 <!-- Row 2: Interactive Token Usage Chart + Model/Division Donut -->
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
     <!-- Interactive Usage Bar Chart -->
-    <div class="lg:col-span-8 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 space-y-5"
+    <div class="lg:col-span-8 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 flex flex-col justify-between space-y-4"
          x-data='{
             allDays: @json($usageSeries30d),
             windowDays: 14,
@@ -93,16 +133,16 @@
                 return new Intl.NumberFormat("id-ID").format(n || 0);
             }
          }'>
-        <div class="flex flex-wrap items-start justify-between gap-3">
-            <div>
-                <h2 class="font-display font-bold text-[17px] text-white">Pemakaian Token AI Interaktif</h2>
-                <p class="text-[12px] font-mono text-[var(--zf-muted)] mt-0.5">
-                    Total <span class="text-white" x-text="fmt(periodTotals.tokens)"></span> token ·
-                    <span class="text-white" x-text="fmt(periodTotals.calls)"></span> eksekusi
-                </p>
-            </div>
+        <div class="space-y-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <h2 class="font-display font-bold text-[17px] text-white">Pemakaian Token AI Interaktif</h2>
+                    <p class="text-[12px] font-mono text-[var(--zf-muted)] mt-0.5">
+                        Total <span class="text-white" x-text="fmt(periodTotals.tokens)"></span> token ·
+                        <span class="text-white" x-text="fmt(periodTotals.calls)"></span> eksekusi
+                    </p>
+                </div>
 
-            <div class="flex flex-wrap items-center gap-2">
                 <div class="inline-flex rounded-full bg-[var(--zf-surface)] border border-[var(--zf-border)] p-0.5 text-[11px] font-mono">
                     <template x-for="w in [7, 14, 30]" :key="w">
                         <button type="button" @click="windowDays = w; hoveredIdx = null"
@@ -112,77 +152,76 @@
                     </template>
                 </div>
             </div>
-        </div>
 
-        <!-- Interactive Series Legend -->
-        <div class="flex flex-wrap items-center justify-between gap-3 text-[12px]">
-            <div class="flex flex-wrap items-center gap-2">
-                <button type="button" @click="showPrompt = !showPrompt"
-                        :class="showPrompt ? 'opacity-100 border-[var(--zf-accent)]/50 bg-[var(--zf-accent)]/15' : 'opacity-45 border-[var(--zf-border)] bg-[var(--zf-surface)]'"
-                        class="inline-flex items-center gap-2 px-3 py-1 rounded-full border text-white font-mono text-[11px] transition cursor-pointer">
-                    <span class="w-2.5 h-2.5 rounded-full bg-[#3B5BFF]"></span>
-                    <span>Prompt (<span x-text="fmt(periodTotals.prompt)"></span>)</span>
-                </button>
-                <button type="button" @click="showCompletion = !showCompletion"
-                        :class="showCompletion ? 'opacity-100 border-[#00B67A]/50 bg-[#00B67A]/15' : 'opacity-45 border-[var(--zf-border)] bg-[var(--zf-surface)]'"
-                        class="inline-flex items-center gap-2 px-3 py-1 rounded-full border text-white font-mono text-[11px] transition cursor-pointer">
-                    <span class="w-2.5 h-2.5 rounded-full bg-[#00B67A]"></span>
-                    <span>Completion (<span x-text="fmt(periodTotals.completion)"></span>)</span>
-                </button>
+            <div class="flex flex-wrap items-center justify-between gap-3 text-[12px]">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" @click="showPrompt = !showPrompt"
+                            :class="showPrompt ? 'opacity-100 border-[var(--zf-accent)]/50 bg-[var(--zf-accent)]/15' : 'opacity-45 border-[var(--zf-border)] bg-[var(--zf-surface)]'"
+                            class="inline-flex items-center gap-2 px-3 py-1 rounded-full border text-white font-mono text-[11px] transition cursor-pointer">
+                        <span class="w-2.5 h-2.5 rounded-full bg-[#3B5BFF]"></span>
+                        <span>Prompt (<span x-text="fmt(periodTotals.prompt)"></span>)</span>
+                    </button>
+                    <button type="button" @click="showCompletion = !showCompletion"
+                            :class="showCompletion ? 'opacity-100 border-[#00B67A]/50 bg-[#00B67A]/15' : 'opacity-45 border-[var(--zf-border)] bg-[var(--zf-surface)]'"
+                            class="inline-flex items-center gap-2 px-3 py-1 rounded-full border text-white font-mono text-[11px] transition cursor-pointer">
+                        <span class="w-2.5 h-2.5 rounded-full bg-[#00B67A]"></span>
+                        <span>Completion (<span x-text="fmt(periodTotals.completion)"></span>)</span>
+                    </button>
+                </div>
+
+                <a href="{{ route('console.usage') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline">Detail Usage &amp; Filter →</a>
             </div>
 
-            <a href="{{ route('console.usage') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline">Detail Usage &amp; Filter →</a>
+            <div class="rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px] font-mono min-h-[42px]">
+                <template x-if="hoveredIdx !== null && visibleDays[hoveredIdx]">
+                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-white w-full justify-between">
+                        <span class="text-[#9EB2FF] font-semibold" x-text="visibleDays[hoveredIdx].date"></span>
+                        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
+                            <span>Prompt: <strong class="text-white" x-text="fmt(visibleDays[hoveredIdx].prompt)"></strong></span>
+                            <span>Completion: <strong class="text-[#00B67A]" x-text="fmt(visibleDays[hoveredIdx].completion)"></strong></span>
+                            <span>Calls: <strong class="text-[#F6B94E]" x-text="fmt(visibleDays[hoveredIdx].calls)"></strong></span>
+                            <span>Avg: <strong class="text-white" x-text="fmt(visibleDays[hoveredIdx].avg_ms) + ' ms'"></strong></span>
+                        </div>
+                    </div>
+                </template>
+                <template x-if="hoveredIdx === null">
+                    <span class="text-[11px] text-[var(--zf-dim)]">Arahkan kursor ke batang grafik untuk melihat rincian token, jumlah eksekusi, dan latensi per hari.</span>
+                </template>
+            </div>
         </div>
 
-        <!-- Hover Readout Bar -->
-        <div class="rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px] font-mono min-h-[42px]">
-            <template x-if="hoveredIdx !== null && visibleDays[hoveredIdx]">
-                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-white w-full justify-between">
-                    <span class="text-[#9EB2FF] font-semibold" x-text="visibleDays[hoveredIdx].date"></span>
-                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
-                        <span>Prompt: <strong class="text-white" x-text="fmt(visibleDays[hoveredIdx].prompt)"></strong></span>
-                        <span>Completion: <strong class="text-[#00B67A]" x-text="fmt(visibleDays[hoveredIdx].completion)"></strong></span>
-                        <span>Calls: <strong class="text-[#F6B94E]" x-text="fmt(visibleDays[hoveredIdx].calls)"></strong></span>
-                        <span>Avg: <strong class="text-white" x-text="fmt(visibleDays[hoveredIdx].avg_ms) + ' ms'"></strong></span>
+        <div class="space-y-2">
+            <div class="h-48 flex items-end gap-1.5 sm:gap-2 pt-2 pb-1 border-b border-[var(--zf-divider)]"
+                 @mouseleave="hoveredIdx = null">
+                <template x-for="(day, idx) in visibleDays" :key="day.date">
+                    <div class="flex-1 h-full flex flex-col justify-end items-center cursor-pointer"
+                         @mouseenter="hoveredIdx = idx"
+                         @click="hoveredIdx = idx">
+                        <div class="w-full max-w-[28px] flex flex-col justify-end rounded-t-[6px] overflow-hidden transition-all duration-150"
+                             :class="hoveredIdx === idx ? 'ring-2 ring-white/60 scale-x-105' : 'opacity-90 hover:opacity-100'"
+                             :style="'height: ' + Math.max(4, Math.round((((showPrompt ? day.prompt : 0) + (showCompletion ? day.completion : 0)) / maxVal) * 100)) + '%'">
+                            <div x-show="showCompletion && day.completion > 0"
+                                 class="w-full bg-[#00B67A]"
+                                 :style="'height: ' + Math.round((day.completion / Math.max(1, (showPrompt ? day.prompt : 0) + (showCompletion ? day.completion : 0))) * 100) + '%'"></div>
+                            <div x-show="showPrompt && day.prompt > 0"
+                                 class="w-full bg-[#3B5BFF]"
+                                 :style="'height: ' + Math.round((day.prompt / Math.max(1, (showPrompt ? day.prompt : 0) + (showCompletion ? day.completion : 0))) * 100) + '%'"></div>
+                            <div x-show="(showPrompt ? day.prompt : 0) + (showCompletion ? day.completion : 0) === 0"
+                                 class="w-full h-full bg-[var(--zf-border)]/40"></div>
+                        </div>
                     </div>
-                </div>
-            </template>
-            <template x-if="hoveredIdx === null">
-                <span class="text-[11px] text-[var(--zf-dim)]">Arahkan kursor ke batang grafik untuk melihat rincian token, jumlah eksekusi, dan latensi per hari.</span>
-            </template>
-        </div>
-
-        <!-- Interactive Stacked Bars -->
-        <div class="h-52 flex items-end gap-1.5 sm:gap-2 pt-2 pb-1 border-b border-[var(--zf-divider)]"
-             @mouseleave="hoveredIdx = null">
-            <template x-for="(day, idx) in visibleDays" :key="day.date">
-                <div class="flex-1 h-full flex flex-col justify-end items-center group cursor-pointer"
-                     @mouseenter="hoveredIdx = idx"
-                     @click="hoveredIdx = idx">
-                    <div class="w-full max-w-[28px] flex flex-col justify-end rounded-t-[6px] overflow-hidden transition-all duration-150"
-                         :class="hoveredIdx === idx ? 'ring-2 ring-white/60 scale-x-105' : 'opacity-90 hover:opacity-100'"
-                         :style="'height: ' + Math.max(4, Math.round((((showPrompt ? day.prompt : 0) + (showCompletion ? day.completion : 0)) / maxVal) * 100)) + '%'">
-                        <div x-show="showCompletion && day.completion > 0"
-                             class="w-full bg-[#00B67A]"
-                             :style="'height: ' + Math.round((day.completion / Math.max(1, (showPrompt ? day.prompt : 0) + (showCompletion ? day.completion : 0))) * 100) + '%'"></div>
-                        <div x-show="showPrompt && day.prompt > 0"
-                             class="w-full bg-[#3B5BFF]"
-                             :style="'height: ' + Math.round((day.prompt / Math.max(1, (showPrompt ? day.prompt : 0) + (showCompletion ? day.completion : 0))) * 100) + '%'"></div>
-                        <div x-show="(showPrompt ? day.prompt : 0) + (showCompletion ? day.completion : 0) === 0"
-                             class="w-full h-full bg-[var(--zf-border)]/40"></div>
-                    </div>
-                </div>
-            </template>
-        </div>
-        <div class="flex justify-between text-[10px] font-mono text-[var(--zf-dim)]">
-            <span x-text="visibleDays[0]?.label || ''"></span>
-            <span x-text="visibleDays[Math.floor(visibleDays.length / 2)]?.label || ''"></span>
-            <span x-text="visibleDays[visibleDays.length - 1]?.label || ''"></span>
+                </template>
+            </div>
+            <div class="flex justify-between text-[10px] font-mono text-[var(--zf-dim)]">
+                <span x-text="visibleDays[0]?.label || ''"></span>
+                <span x-text="visibleDays[Math.floor(visibleDays.length / 2)]?.label || ''"></span>
+                <span x-text="visibleDays[visibleDays.length - 1]?.label || ''"></span>
+            </div>
         </div>
     </div>
 
     <!-- Interactive Donut Chart: Per Model & Per Division -->
-    <div class="lg:col-span-4 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 space-y-5"
+    <div class="lg:col-span-4 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 flex flex-col justify-between space-y-4"
          x-data='{
             tab: "model",
             models: @json($byModel),
@@ -276,10 +315,10 @@
     </div>
 </div>
 
-<!-- Row 3: Interactive Channel Traffic Chart + Task & Workspace Summary -->
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+<!-- Row 3: Channel Traffic (Equal Height) + Task Status & Ecosystem -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
     <!-- Channel Traffic Chart (7 Days) -->
-    <div class="lg:col-span-6 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 space-y-4"
+    <div class="lg:col-span-6 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 flex flex-col justify-between space-y-4"
          x-data='{
             days: @json($messageSeries7d),
             channel: "all",
@@ -302,80 +341,84 @@
                 return m;
             }
          }'>
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <h2 class="font-display font-bold text-[17px] text-white">Trafik Pesan Masuk &amp; Keluar (7 Hari)</h2>
-                <p class="text-[12px] text-[var(--zf-muted)]">Klik atau sorot hari untuk detail inbound vs outbound.</p>
-            </div>
-            <div class="inline-flex rounded-full bg-[var(--zf-surface)] border border-[var(--zf-border)] p-0.5 text-[11px] font-mono">
-                <button type="button" @click="channel = 'all'" :class="channel === 'all' ? 'bg-[var(--zf-accent)] text-white' : 'text-[var(--zf-muted)]'" class="px-2.5 py-1 rounded-full cursor-pointer">Semua</button>
-                <button type="button" @click="channel = 'whatsapp'" :class="channel === 'whatsapp' ? 'bg-[#00B67A] text-white' : 'text-[var(--zf-muted)]'" class="px-2.5 py-1 rounded-full cursor-pointer">WA</button>
-                <button type="button" @click="channel = 'telegram'" :class="channel === 'telegram' ? 'bg-[#3B5BFF] text-white' : 'text-[var(--zf-muted)]'" class="px-2.5 py-1 rounded-full cursor-pointer">TG</button>
-            </div>
-        </div>
-
-        <div class="flex items-center justify-between text-[11px] font-mono">
-            <div class="flex items-center gap-4">
-                <span class="inline-flex items-center gap-1.5 text-[var(--zf-muted)]"><span class="w-2.5 h-2.5 rounded-sm bg-[#3B5BFF]"></span> Inbound</span>
-                <span class="inline-flex items-center gap-1.5 text-[var(--zf-muted)]"><span class="w-2.5 h-2.5 rounded-sm bg-[#00B67A]"></span> Outbound</span>
-            </div>
-            <template x-if="hovered !== null && days[hovered]">
-                <span class="text-white" x-text="days[hovered].label + ': ' + valIn(days[hovered]) + ' masuk / ' + valOut(days[hovered]) + ' keluar'"></span>
-            </template>
-        </div>
-
-        <div class="h-40 flex items-end gap-3 pt-2 border-b border-[var(--zf-divider)]" @mouseleave="hovered = null">
-            <template x-for="(d, idx) in days" :key="d.date">
-                <div class="flex-1 h-full flex flex-col justify-end items-center gap-1 cursor-pointer"
-                     @mouseenter="hovered = idx" @click="hovered = idx">
-                    <div class="w-full h-full flex items-end justify-center gap-1">
-                        <div class="w-3 rounded-t-[4px] bg-[#3B5BFF] transition-all"
-                             :style="'height: ' + Math.max(4, Math.round((valIn(d) / maxMsg) * 100)) + '%'"></div>
-                        <div class="w-3 rounded-t-[4px] bg-[#00B67A] transition-all"
-                             :style="'height: ' + Math.max(4, Math.round((valOut(d) / maxMsg) * 100)) + '%'"></div>
-                    </div>
+        <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-display font-bold text-[17px] text-white">Trafik Pesan Channel (7 Hari)</h2>
+                    <p class="text-[12px] text-[var(--zf-muted)]">Klik atau sorot hari untuk detail inbound vs outbound.</p>
                 </div>
-            </template>
+                <div class="inline-flex rounded-full bg-[var(--zf-surface)] border border-[var(--zf-border)] p-0.5 text-[11px] font-mono">
+                    <button type="button" @click="channel = 'all'" :class="channel === 'all' ? 'bg-[var(--zf-accent)] text-white' : 'text-[var(--zf-muted)]'" class="px-2.5 py-1 rounded-full cursor-pointer">Semua</button>
+                    <button type="button" @click="channel = 'whatsapp'" :class="channel === 'whatsapp' ? 'bg-[#00B67A] text-white' : 'text-[var(--zf-muted)]'" class="px-2.5 py-1 rounded-full cursor-pointer">WA</button>
+                    <button type="button" @click="channel = 'telegram'" :class="channel === 'telegram' ? 'bg-[#3B5BFF] text-white' : 'text-[var(--zf-muted)]'" class="px-2.5 py-1 rounded-full cursor-pointer">TG</button>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+                <div class="flex items-center gap-4">
+                    <span class="inline-flex items-center gap-1.5 text-[var(--zf-muted)]"><span class="w-2.5 h-2.5 rounded-sm bg-[#3B5BFF]"></span> Inbound</span>
+                    <span class="inline-flex items-center gap-1.5 text-[var(--zf-muted)]"><span class="w-2.5 h-2.5 rounded-sm bg-[#00B67A]"></span> Outbound</span>
+                </div>
+                <span class="text-white" x-text="hovered !== null && days[hovered] ? (days[hovered].label + ': ' + valIn(days[hovered]) + ' masuk / ' + valOut(days[hovered]) + ' keluar') : '7 hari terakhir'"></span>
+            </div>
         </div>
-        <div class="flex justify-between text-[10px] font-mono text-[var(--zf-dim)]">
-            <template x-for="d in days" :key="d.date">
-                <span class="flex-1 text-center" x-text="d.label"></span>
-            </template>
+
+        <div class="space-y-2">
+            <div class="h-44 flex items-end gap-2 sm:gap-3 pt-2 border-b border-[var(--zf-divider)]" @mouseleave="hovered = null">
+                <template x-for="(d, idx) in days" :key="d.date">
+                    <div class="flex-1 h-full flex flex-col justify-end items-center cursor-pointer"
+                         @mouseenter="hovered = idx" @click="hovered = idx">
+                        <div class="w-full h-full flex items-end justify-center gap-1">
+                            <div class="w-2.5 sm:w-3 rounded-t-[4px] bg-[#3B5BFF] transition-all"
+                                 :style="'height: ' + Math.max(4, Math.round((valIn(d) / maxMsg) * 100)) + '%'"></div>
+                            <div class="w-2.5 sm:w-3 rounded-t-[4px] bg-[#00B67A] transition-all"
+                                 :style="'height: ' + Math.max(4, Math.round((valOut(d) / maxMsg) * 100)) + '%'"></div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+            <div class="grid grid-cols-7 text-center text-[10px] font-mono text-[var(--zf-dim)]">
+                <template x-for="d in days" :key="d.date">
+                    <span x-text="d.label"></span>
+                </template>
+            </div>
         </div>
     </div>
 
     <!-- Task Status & Workspace Inventory -->
-    <div class="lg:col-span-6 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 space-y-5">
-        <div class="flex items-center justify-between">
-            <h2 class="font-display font-bold text-[17px] text-white">Status Tugas &amp; Ekosistem</h2>
-            <span class="font-mono text-[12px] text-[var(--zf-dim)]">Total {{ $totalTasksAll }} tugas</span>
+    <div class="lg:col-span-6 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 flex flex-col justify-between space-y-5">
+        <div class="space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="font-display font-bold text-[17px] text-white">Status Tugas &amp; Ekosistem</h2>
+                <span class="font-mono text-[12px] text-[var(--zf-dim)]">Total {{ $totalTasksAll }} tugas</span>
+            </div>
+
+            <div class="space-y-3">
+                @foreach ([
+                    ['key' => 'completed', 'label' => 'Completed', 'color' => 'bg-[#00B67A]'],
+                    ['key' => 'running', 'label' => 'Running', 'color' => 'bg-[#3B5BFF]'],
+                    ['key' => 'in_review', 'label' => 'In Review', 'color' => 'bg-[#9EB2FF]'],
+                    ['key' => 'queued', 'label' => 'Queued', 'color' => 'bg-[#F6B94E]'],
+                    ['key' => 'failed', 'label' => 'Failed', 'color' => 'bg-[#EF4444]'],
+                ] as $st)
+                    @php
+                        $cnt = $taskStatusCounts[$st['key']] ?? 0;
+                        $pct = $totalTasksAll > 0 ? round(($cnt / $totalTasksAll) * 100) : 0;
+                    @endphp
+                    <div class="space-y-1">
+                        <div class="flex justify-between text-[12px] font-mono">
+                            <span class="text-[var(--zf-muted)]">{{ $st['label'] }}</span>
+                            <span class="text-white">{{ $cnt }} <span class="text-[var(--zf-dim)]">({{ $pct }}%)</span></span>
+                        </div>
+                        <div class="w-full h-2 rounded-full bg-[var(--zf-surface)] overflow-hidden">
+                            <div class="h-full {{ $st['color'] }} rounded-full transition-all" style="width: {{ $pct }}%"></div>
+                        </div>
+                    </div>
+                @endforeach
+            </div>
         </div>
 
-        <div class="space-y-3">
-            @foreach ([
-                ['key' => 'completed', 'label' => 'Completed', 'color' => 'bg-[#00B67A]'],
-                ['key' => 'running', 'label' => 'Running', 'color' => 'bg-[#3B5BFF]'],
-                ['key' => 'in_review', 'label' => 'In Review', 'color' => 'bg-[#9EB2FF]'],
-                ['key' => 'queued', 'label' => 'Queued', 'color' => 'bg-[#F6B94E]'],
-                ['key' => 'failed', 'label' => 'Failed', 'color' => 'bg-[#EF4444]'],
-            ] as $st)
-                @php
-                    $cnt = $taskStatusCounts[$st['key']] ?? 0;
-                    $pct = $totalTasksAll > 0 ? round(($cnt / $totalTasksAll) * 100) : 0;
-                @endphp
-                <div class="space-y-1">
-                    <div class="flex justify-between text-[12px] font-mono">
-                        <span class="text-[var(--zf-muted)]">{{ $st['label'] }}</span>
-                        <span class="text-white">{{ $cnt }} <span class="text-[var(--zf-dim)]">({{ $pct }}%)</span></span>
-                    </div>
-                    <div class="w-full h-2 rounded-full bg-[var(--zf-surface)] overflow-hidden">
-                        <div class="h-full {{ $st['color'] }} rounded-full transition-all" style="width: {{ $pct }}%"></div>
-                    </div>
-                </div>
-            @endforeach
-        </div>
-
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-[var(--zf-divider)]">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-[var(--zf-divider)]">
             <a href="{{ route('console.knowledge') }}" class="rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] hover:border-[var(--zf-accent)]/50 p-3 transition">
                 <p class="font-mono text-[10px] uppercase text-[var(--zf-dim)]">RAG Docs</p>
                 <p class="font-mono font-bold text-[16px] text-white mt-0.5">{{ $knowledgeCount }}</p>
@@ -396,22 +439,23 @@
     </div>
 </div>
 
-<!-- Row 4: Quick Command + Live Tasks + Pending Approvals -->
+<!-- Row 4: Quick Command Bar -->
 @if (auth()->user()->canEditFeature('tasks'))
     <div class="rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5">
-        <form method="POST" action="{{ route('console.command') }}" class="flex flex-col sm:flex-row gap-3">
+        <form method="POST" action="{{ route('console.command') }}" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             @csrf
             <input type="text" name="command" required placeholder="Kirim perintah cepat ke Workspace (misal: /status, /tugas buat ringkasan, /riset tren AI)..."
-                   class="flex-1 rounded-[14px] bg-[var(--zf-surface)] border border-[var(--zf-border)] px-4 py-2.5 text-[13px] text-white placeholder-[var(--zf-dim)] focus:border-[var(--zf-accent)] focus:outline-none">
-            <button type="submit" class="px-6 py-2.5 rounded-full bg-[var(--zf-accent)] hover:bg-[var(--zf-accent-hover)] text-white text-[13px] font-medium transition">
+                   class="flex-1 min-w-0 rounded-[14px] bg-[var(--zf-surface)] border border-[var(--zf-border)] px-4 py-2.5 text-[13px] text-white placeholder-[var(--zf-dim)] focus:border-[var(--zf-accent)] focus:outline-none">
+            <button type="submit" class="shrink-0 px-6 py-2.5 rounded-full bg-[var(--zf-accent)] hover:bg-[var(--zf-accent-hover)] text-white text-[13px] font-medium transition">
                 Jalankan Perintah
             </button>
         </form>
     </div>
 @endif
 
-<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-    <div class="lg:col-span-7 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 space-y-4"
+<!-- Row 5: Live Tasks & Pending Approvals (Clean Equal-Height Alignment) -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+    <div class="lg:col-span-7 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 flex flex-col space-y-4 min-w-0"
          x-data="{ statusFilter: 'all' }">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="font-display font-bold text-[16px] text-white">Live Tasks &amp; Cross-Review</h2>
@@ -424,36 +468,38 @@
                 <a href="{{ route('console.tasks') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline ml-2">Semua →</a>
             </div>
         </div>
-        <div class="space-y-2.5">
+        <div class="space-y-2.5 flex-1">
             @forelse ($tasks as $t)
                 <div x-show="statusFilter === 'all' || statusFilter === '{{ $t->status }}'"
                      class="rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] p-3.5 flex items-center justify-between gap-3">
-                    <div class="min-w-0">
-                        <p class="font-mono text-[11px] text-[#9EB2FF]">{{ $t->task_number }} · {{ $t->division }}</p>
-                        <p class="truncate text-[13px] text-white">{{ $t->title }}</p>
+                    <div class="min-w-0 flex-1">
+                        <p class="font-mono text-[11px] text-[#9EB2FF] truncate">{{ $t->task_number }} · {{ $t->division }}</p>
+                        <p class="truncate text-[13px] text-white mt-0.5">{{ $t->title }}</p>
                     </div>
                     <span class="shrink-0 rounded-full bg-[var(--zf-subtle)] px-2.5 py-0.5 font-mono text-[11px] text-white">{{ $t->status }}</span>
                 </div>
             @empty
-                <p class="text-[13px] text-[var(--zf-dim)]">Belum ada tugas. Kirim perintah di atas atau melalui WhatsApp/Telegram.</p>
+                <div class="rounded-[12px] bg-[var(--zf-surface)] border border-dashed border-[var(--zf-border)] p-6 text-center text-[13px] text-[var(--zf-dim)]">
+                    Belum ada tugas. Kirim perintah di atas atau melalui WhatsApp/Telegram.
+                </div>
             @endforelse
         </div>
     </div>
 
-    <div class="lg:col-span-5 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 space-y-4">
+    <div class="lg:col-span-5 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 flex flex-col space-y-4 min-w-0">
         <div class="flex items-center justify-between">
             <h2 class="font-display font-bold text-[16px] text-white">Persetujuan Tertunda</h2>
             <a href="{{ route('console.inbox') }}" class="text-[12px] font-mono text-[#9EB2FF] hover:underline">Semua →</a>
         </div>
-        <div class="space-y-2.5">
+        <div class="space-y-2.5 flex-1">
             @forelse ($approvals as $a)
                 <div class="rounded-[12px] bg-[var(--zf-surface)] border border-[var(--zf-border)] p-3.5 flex items-center justify-between gap-3">
-                    <div>
-                        <p class="font-mono text-[12px] text-white">Kode {{ $a->approval_code }} · {{ $a->action_type }}</p>
-                        <p class="text-[11px] font-mono text-[var(--zf-muted)]">Target: {{ $a->target }}</p>
+                    <div class="min-w-0 flex-1">
+                        <p class="font-mono text-[12px] text-white truncate">Kode {{ $a->approval_code }} · {{ $a->action_type }}</p>
+                        <p class="text-[11px] font-mono text-[var(--zf-muted)] truncate mt-0.5">Target: {{ $a->target }}</p>
                     </div>
                     @if (auth()->user()->canEditFeature('approvals'))
-                        <div class="flex gap-1.5">
+                        <div class="flex gap-1.5 shrink-0">
                             <form method="POST" action="{{ route('console.approvals.decide', $a) }}">
                                 @csrf
                                 <input type="hidden" name="decision" value="approve">
@@ -468,7 +514,9 @@
                     @endif
                 </div>
             @empty
-                <p class="text-[13px] text-[var(--zf-dim)]">Tidak ada approval tertunda.</p>
+                <div class="rounded-[12px] bg-[var(--zf-surface)] border border-dashed border-[var(--zf-border)] p-6 text-center text-[13px] text-[var(--zf-dim)]">
+                    Tidak ada approval tertunda.
+                </div>
             @endforelse
         </div>
     </div>
