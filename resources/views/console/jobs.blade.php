@@ -7,6 +7,7 @@
 @php
     $canEdit = auth()->user()->canEditFeature('jobs');
     $freqOpts = ['daily' => 'Harian', 'weekly' => 'Mingguan', 'monthly' => 'Bulanan', 'hourly' => 'Setiap Jam'];
+    $modeOpts = ['0' => 'Berulang (Recurring)', '1' => 'Sekali Jalan (1x)'];
     $dayOpts = ['1' => 'Senin', '2' => 'Selasa', '3' => 'Rabu', '4' => 'Kamis', '5' => 'Jumat', '6' => 'Sabtu', '0' => 'Minggu'];
     $dateOpts = collect(range(1, 28))->mapWithKeys(fn ($d) => [(string) $d => "Tanggal {$d}"])->toArray();
 @endphp
@@ -19,12 +20,18 @@
             <h2 class="font-display font-bold text-[17px] text-white">Daftar Jadwal Aktif ({{ $schedules->count() }})</h2>
             <p class="text-[12px] text-[var(--zf-muted)]">Atur rutinitas harian, mingguan, bulanan, atau per jam (WIB) tanpa sintaks cron manual.</p>
         </div>
-        @if ($canEdit)
-            <button type="button" @click="addJobOpen = true"
-                    class="px-5 py-2.5 rounded-full bg-[var(--zf-accent)] hover:bg-[var(--zf-accent-hover)] text-white text-[13px] font-medium shadow-[0_0_24px_-6px_rgba(59,91,255,0.7)] transition">
-                + Buat Jadwal
-            </button>
-        @endif
+        <div class="flex flex-wrap items-center gap-2.5">
+            <a href="{{ route('console.jobs.history') }}"
+               class="px-4 py-2.5 rounded-full bg-[var(--zf-surface)] hover:bg-[var(--zf-card)] border border-[var(--zf-border)] text-[13px] font-medium text-[var(--zf-muted)] hover:text-white transition">
+                Riwayat 1x &amp; Nonaktif ({{ $historyCount }})
+            </a>
+            @if ($canEdit)
+                <button type="button" @click="addJobOpen = true"
+                        class="px-5 py-2.5 rounded-full bg-[var(--zf-accent)] hover:bg-[var(--zf-accent-hover)] text-white text-[13px] font-medium shadow-[0_0_24px_-6px_rgba(59,91,255,0.7)] transition">
+                    + Buat Jadwal
+                </button>
+            @endif
+        </div>
     </div>
 
     @if ($canEdit)
@@ -62,6 +69,11 @@
                     <x-zf-select name="day_of_month" :options="$dateOpts" value="1" />
                 </div>
                 <div class="space-y-1.5">
+                    <label class="block text-[11px] font-mono uppercase text-[var(--zf-dim)]">Mode Eksekusi</label>
+                    <x-zf-select name="run_once" :options="$modeOpts" value="0" />
+                    <p class="text-[11px] text-[var(--zf-dim)]">Jika memilih Sekali Jalan (1x), jadwal otomatis dinonaktifkan setelah selesai dieksekusi dan bisa diaktifkan lagi dari halaman Riwayat 1x &amp; Nonaktif.</p>
+                </div>
+                <div class="space-y-1.5">
                     <label class="block text-[11px] font-mono uppercase text-[var(--zf-dim)]">Instruksi Prompt</label>
                     <textarea name="prompt" rows="3" required placeholder="Instruksi prompt yang dijalankan..."
                               class="w-full rounded-[12px] bg-[var(--zf-canvas)] border border-[var(--zf-border)] px-3.5 py-2.5 text-[13px] text-white"></textarea>
@@ -80,9 +92,12 @@
         @forelse ($schedules as $s)
             <div class="rounded-[14px] bg-[var(--zf-surface)] border border-[var(--zf-border)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div class="space-y-1">
-                    <div class="flex items-center gap-2.5">
+                    <div class="flex flex-wrap items-center gap-2">
                         <span class="font-display font-bold text-[14px] text-white">{{ $s->name }}</span>
                         <span class="rounded-full bg-[var(--zf-subtle)] border border-[var(--zf-border)] px-2.5 py-0.5 font-mono text-[11px] text-[#9EB2FF]">{{ $s->cron_expression }}</span>
+                        <span class="rounded-full px-2.5 py-0.5 font-mono text-[10px] {{ $s->run_once ? 'bg-[#F6B94E]/15 text-[#F6B94E]' : 'bg-[#3B5BFF]/15 text-[#9EB2FF]' }}">
+                            {{ $s->run_once ? '1X' : 'BERULANG' }}
+                        </span>
                         <span class="rounded-full px-2.5 py-0.5 font-mono text-[10px] {{ $s->is_active ? 'bg-[#00B67A]/15 text-[var(--zf-ok)]' : 'bg-[#6E737D]/20 text-[var(--zf-dim)]' }}">
                             {{ $s->is_active ? 'AKTIF' : 'NONAKTIF' }}
                         </span>

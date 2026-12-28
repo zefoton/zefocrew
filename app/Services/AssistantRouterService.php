@@ -183,8 +183,8 @@ class AssistantRouterService
 
         $scheduleRule = $isGlobalAllowed
             ? "\n- Jika pengguna meminta membuat jadwal rutin/job/cron baru, sertakan tepat satu baris aksi di akhir jawabanmu dengan format:\n"
-              . "  [[ZEFO_SCHEDULE_CREATE:{\"name\":\"Nama Singkat\",\"cron\":\"0 8 * * *\",\"prompt\":\"Instruksi yang dijalankan saat jadwal aktif\"}]]\n"
-              . "  Pastikan ekspresi cron valid 5 field (menit jam tanggal bulan hari, zona waktu WIB)."
+              . "  [[ZEFO_SCHEDULE_CREATE:{\"name\":\"Nama Singkat\",\"cron\":\"0 8 * * *\",\"prompt\":\"Instruksi yang dijalankan saat jadwal aktif\",\"run_once\":false}]]\n"
+              . "  Set \"run_once\":true jika pengguna meminta hanya jalan 1 kali / sekali saja, atau false jika berulang. Pastikan cron valid 5 field (zona waktu WIB)."
             : "\n- Pengirim ini TIDAK memiliki izin untuk membuat/mengubah/menghapus Jobs/Cron. Jika diminta, tolak dengan sopan dan jelaskan bahwa hanya nomor/ID whitelist pengaturan global yang berhak.";
 
         $systemPrompt = "Kamu adalah {$assistant->name}, berperan sebagai {$assistant->role_title}.\n"
@@ -423,10 +423,11 @@ class AssistantRouterService
             return "Jadwal #{$schedule->id} ({$schedule->name}) sekarang " . ($schedule->is_active ? 'AKTIF' : 'MATI') . '.';
         }
 
-        if (preg_match('/^tambah\s+([^|]+)\|([^|]+)\|(.+)$/i', $arg, $m)) {
-            $cron = trim($m[1]);
-            $name = trim($m[2]);
-            $prompt = trim($m[3]);
+        if (preg_match('/^(tambah|sekali)\s+([^|]+)\|([^|]+)\|(.+)$/i', $arg, $m)) {
+            $runOnce = strtolower($m[1]) === 'sekali';
+            $cron = trim($m[2]);
+            $name = trim($m[3]);
+            $prompt = trim($m[4]);
 
             if (! CronExpression::isValidExpression($cron)) {
                 return "Ekspresi cron [{$cron}] tidak valid. Gunakan format 5 field (contoh: 0 8 * * *).";
@@ -434,9 +435,10 @@ class AssistantRouterService
 
             $schedule = Schedule::create([
                 'name' => mb_substr($name, 0, 120),
-                'type' => 'custom_cron',
+                'type' => $runOnce ? 'once' : 'custom_cron',
                 'cron_expression' => $cron,
                 'prompt' => $prompt,
+                'run_once' => $runOnce,
                 'is_active' => true,
             ]);
 
@@ -444,13 +446,16 @@ class AssistantRouterService
                 'assistant_id' => $assistant->id,
                 'schedule_id' => $schedule->id,
                 'cron' => $cron,
+                'run_once' => $runOnce,
                 'sender_id' => $senderId,
             ]);
 
-            return "Jadwal #{$schedule->id} ({$schedule->name}) ditambahkan dengan cron [{$schedule->cron_expression}].";
+            $modeTxt = $runOnce ? 'sekali jalan (1x)' : 'berulang';
+
+            return "Jadwal #{$schedule->id} ({$schedule->name}) ditambahkan [{$schedule->cron_expression}] ({$modeTxt}).";
         }
 
-        return 'Format: /jadwal list | /jadwal tambah <cron> | <nama> | <prompt> | /jadwal aktif <id> | /jadwal mati <id> | /jadwal hapus <id>';
+        return 'Format: /jadwal list | /jadwal tambah <cron> | <nama> | <prompt> | /jadwal sekali <cron> | <nama> | <prompt> | /jadwal aktif <id> | /jadwal mati <id> | /jadwal hapus <id>';
     }
 
     private function extractAndPersistScheduleAction(string $reply, Assistant $assistant, string $senderId): string
@@ -469,6 +474,7 @@ class AssistantRouterService
         $cron = trim((string) ($payload['cron'] ?? ''));
         $name = trim((string) ($payload['name'] ?? ''));
         $prompt = trim((string) ($payload['prompt'] ?? ''));
+        $runOnce = (bool) ($payload['run_once'] ?? false);
 
         if ($name === '' || $prompt === '' || ! CronExpression::isValidExpression($cron)) {
             return $cleanReply;
@@ -476,9 +482,10 @@ class AssistantRouterService
 
         $schedule = Schedule::create([
             'name' => mb_substr($name, 0, 120),
-            'type' => 'custom_cron',
+            'type' => $runOnce ? 'once' : 'custom_cron',
             'cron_expression' => $cron,
             'prompt' => $prompt,
+            'run_once' => $runOnce,
             'is_active' => true,
         ]);
 
@@ -486,10 +493,12 @@ class AssistantRouterService
             'assistant_id' => $assistant->id,
             'schedule_id' => $schedule->id,
             'cron' => $cron,
+            'run_once' => $runOnce,
             'sender_id' => $senderId,
         ]);
 
-        $note = "Jadwal #{$schedule->id} ({$schedule->name}) tersimpan dengan cron [{$schedule->cron_expression}].";
+        $modeTxt = $runOnce ? ' · sekali jalan 1x' : ' · berulang';
+        $note = "Jadwal #{$schedule->id} ({$schedule->name}) tersimpan dengan cron [{$schedule->cron_expression}]{$modeTxt}.";
 
         return $cleanReply !== '' ? "{$cleanReply}\n\n{$note}" : $note;
     }

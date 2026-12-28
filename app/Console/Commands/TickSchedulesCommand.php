@@ -50,7 +50,11 @@ class TickSchedulesCommand extends Command
                 ]);
 
                 ProcessAiTaskJob::dispatch($task->id);
-                $schedule->update(['last_run_at' => now()]);
+                $updates = ['last_run_at' => now()];
+                if ($schedule->run_once) {
+                    $updates['is_active'] = false;
+                }
+                $schedule->update($updates);
             }
         }
 

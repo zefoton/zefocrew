@@ -130,6 +130,7 @@ Route::middleware(['auth', 'session.token'])
 
         // Jobs & Routines
         Route::get('/jobs', [JobsController::class, 'index'])->name('jobs');
+        Route::get('/jobs/history', [JobsController::class, 'history'])->name('jobs.history');
         Route::post('/jobs/schedules', [JobsController::class, 'storeSchedule'])->name('jobs.schedules.store');
         Route::post('/jobs/schedules/{schedule}/toggle', [JobsController::class, 'toggleSchedule'])->name('jobs.schedules.toggle');
         Route::post('/jobs/schedules/{schedule}/run', [JobsController::class, 'runNow'])->name('jobs.schedules.run');

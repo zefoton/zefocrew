@@ -17,9 +17,49 @@ class JobsController extends Controller
     public function index(): View
     {
         return view('console.jobs', [
-            'schedules' => Schedule::orderBy('id')->get(),
+            'schedules' => Schedule::where('is_active', true)->orderBy('id')->get(),
+            'historyCount' => Schedule::where(function ($q) {
+                $q->where('run_once', true)->orWhere('is_active', false);
+            })->count(),
             'queuedTasks' => Task::whereIn('status', ['queued', 'running', 'in_review'])->latest()->limit(15)->get(),
             'failedJobs' => DB::table('failed_jobs')->orderByDesc('failed_at')->limit(15)->get(),
+        ]);
+    }
+
+    public function history(Request $request): View
+    {
+        $perPage = (int) $request->query('per_page', 15);
+        if (! in_array($perPage, [15, 30, 50, 100], true)) {
+            $perPage = 15;
+        }
+
+        $search = trim((string) $request->query('q', ''));
+        $filter = (string) $request->query('filter', 'all');
+
+        $query = Schedule::query();
+        if ($filter === 'once') {
+            $query->where('run_once', true);
+        } elseif ($filter === 'inactive') {
+            $query->where('is_active', false);
+        } else {
+            $query->where(function ($q) {
+                $q->where('run_once', true)->orWhere('is_active', false);
+            });
+        }
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('prompt', 'like', "%{$search}%")
+                    ->orWhere('cron_expression', 'like', "%{$search}%");
+            });
+        }
+
+        return view('console.jobs-history', [
+            'schedules' => $query->orderByDesc('updated_at')->orderByDesc('id')->paginate($perPage)->withQueryString(),
+            'perPage' => $perPage,
+            'search' => $search,
+            'filter' => $filter,
         ]);
     }
 
@@ -30,6 +70,7 @@ class JobsController extends Controller
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:160'],
             'frequency' => ['required', 'in:hourly,daily,weekly,monthly'],
+            'run_once' => ['nullable', 'boolean'],
             'time' => ['nullable', 'regex:/^\d{2}:\d{2}$/'],
             'day_of_week' => ['nullable', 'integer', 'min:0', 'max:6'],
             'day_of_month' => ['nullable', 'integer', 'min:1', 'max:28'],
@@ -47,15 +88,20 @@ class JobsController extends Controller
             'monthly' => "{$m} {$h} " . (int) ($validated['day_of_month'] ?? 1) . ' * *',
         };
 
+        $runOnce = (bool) ($validated['run_once'] ?? false);
+
         Schedule::create([
             'name' => $validated['name'],
-            'type' => $validated['frequency'],
+            'type' => $runOnce ? 'once' : $validated['frequency'],
             'cron_expression' => $cron,
             'prompt' => $validated['prompt'],
+            'run_once' => $runOnce,
             'is_active' => true,
         ]);
 
-        return back()->with('status', "Jadwal '{$validated['name']}' ditambahkan ({$cron}).");
+        $modeLabel = $runOnce ? 'Sekali Jalan 1x' : 'Berulang';
+
+        return back()->with('status', "Jadwal '{$validated['name']}' ditambahkan ({$cron} · {$modeLabel}).");
     }
 
     public function toggleSchedule(Request $request, Schedule $schedule): RedirectResponse

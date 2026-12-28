@@ -1429,7 +1429,7 @@ class ZefoCrewTest extends TestCase
 
         // 2. Globally-whitelisted sender CAN create & manage schedule via slash command
         $okSlash = $router->replyAsAssistant($assistant, '@CrewBot /jadwal tambah 0 8 * * * | Cek Pagi | /status', 'whatsapp:1203630001@g.us', '1203630001@g.us', '628111111111');
-        $this->assertStringContainsString('ditambahkan dengan cron [0 8 * * *]', $okSlash);
+        $this->assertStringContainsString('ditambahkan [0 8 * * *] (berulang)', $okSlash);
         $this->assertSame(1, \App\Models\Schedule::count());
 
         // 3. Globally-whitelisted sender CAN create schedule via natural language AI action
@@ -1457,5 +1457,55 @@ class ZefoCrewTest extends TestCase
         $denyOldOwner = $router->replyAsAssistant($assistant, '@CrewBot /jadwal tambah 0 7 * * * | Test | /status', 'whatsapp:1203630001@g.us', '1203630001@g.us', '628111111111');
         $this->assertStringContainsString('Akses ditolak', $denyOldOwner);
         $this->assertSame(2, \App\Models\Schedule::count());
+    }
+
+    public function test_run_once_schedule_auto_deactivates_and_history_page_filters_paginate(): void
+    {
+        $admin = \App\Models\User::factory()->create(['role' => 'admin', 'is_active' => true]);
+        $sessionToken = 'test-jobs-history-token';
+        $sessionData = [
+            '_token' => 'test-csrf',
+            'zf_session_token' => $sessionToken,
+            'zf_session_expires_at' => now()->addHours(2)->timestamp,
+        ];
+
+        // 1. Create a run_once schedule via JobsController
+        $this->actingAs($admin)->withSession($sessionData)
+            ->post("/s/{$sessionToken}/console/jobs/schedules", [
+                '_token' => 'test-csrf',
+                'name' => 'Reminder Sekali Jalan',
+                'frequency' => 'daily',
+                'time' => '08:00',
+                'run_once' => 1,
+                'prompt' => 'Kirim pengingat satu kali saja',
+            ])->assertRedirect();
+
+        $once = \App\Models\Schedule::where('name', 'Reminder Sekali Jalan')->firstOrFail();
+        $this->assertTrue($once->run_once);
+        $this->assertTrue($once->is_active);
+
+        // 2. Simulate due execution in TickSchedulesCommand -> auto-deactivates run_once
+        $nowWib = \Illuminate\Support\Carbon::now('Asia/Jakarta');
+        $once->update(['cron_expression' => $nowWib->format('i G') . ' * * *', 'last_run_at' => null]);
+
+        \Illuminate\Support\Facades\Queue::fake();
+        $this->artisan('zefocrew:tick')->assertExitCode(0);
+
+        $once->refresh();
+        $this->assertFalse($once->is_active);
+        $this->assertNotNull($once->last_run_at);
+
+        // 3. History page shows deactivated/1x schedules with search & per_page limit
+        $this->actingAs($admin)->withSession($sessionData)
+            ->get("/s/{$sessionToken}/console/jobs/history?q=Sekali+Jalan&filter=once&per_page=15")
+            ->assertStatus(200)
+            ->assertSee('Reminder Sekali Jalan')
+            ->assertSee('Aktifkan Lagi');
+
+        // 4. Reactivating via toggle brings it back to active
+        $this->actingAs($admin)->withSession($sessionData)
+            ->post("/s/{$sessionToken}/console/jobs/schedules/{$once->id}/toggle", ['_token' => 'test-csrf'])
+            ->assertRedirect();
+        $this->assertTrue($once->fresh()->is_active);
     }
 }
