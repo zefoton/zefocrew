@@ -29,7 +29,7 @@ class SettingsController extends Controller
         abort_unless($request->user()->isAdmin(), 403, 'Hanya Admin yang dapat mengakses pengaturan sistem.');
 
         $tab = (string) $request->query('tab', 'security');
-        if (! in_array($tab, ['security', 'providers', 'channels', 'notifications', 'google', 'backup', 'audit'], true)) {
+        if (! in_array($tab, ['security', 'appearance', 'providers', 'channels', 'notifications', 'google', 'backup', 'audit'], true)) {
             $tab = 'security';
         }
 

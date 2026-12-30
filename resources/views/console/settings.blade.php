@@ -9,19 +9,23 @@
     <aside class="lg:col-span-3 rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-3 h-fit space-y-1">
         @php
             $settingsTabs = [
-                'security' => 'Keamanan & Token',
-                'providers' => 'AI Providers',
-                'channels' => 'Channels & Default',
-                'notifications' => 'Notifikasi & Silent',
-                'google' => 'Google Calendar & Email',
-                'backup' => 'Backup & Restore',
-                'audit' => 'Audit Log',
+                'security' => ['label' => 'Keamanan & Token', 'icon' => 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z'],
+                'appearance' => ['label' => 'Tampilan', 'icon' => 'M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z'],
+                'providers' => ['label' => 'AI Providers', 'icon' => 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z'],
+                'channels' => ['label' => 'Channels & Default', 'icon' => 'M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z'],
+                'notifications' => ['label' => 'Notifikasi & Silent', 'icon' => 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9'],
+                'google' => ['label' => 'Google Calendar & Email', 'icon' => 'M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z'],
+                'backup' => ['label' => 'Backup & Restore', 'icon' => 'M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12'],
+                'audit' => ['label' => 'Audit Log', 'icon' => 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'],
             ];
         @endphp
-        @foreach ($settingsTabs as $key => $label)
+        @foreach ($settingsTabs as $key => $meta)
             <a href="{{ route('console.settings', ['tab' => $key]) }}"
-               class="block px-4 py-2.5 rounded-[12px] text-[13px] font-medium transition {{ $tab === $key ? 'bg-[var(--zf-accent)] text-white' : 'text-[var(--zf-muted)] hover:bg-[var(--zf-surface)] hover:text-white' }}">
-                {{ $label }}
+               class="flex items-center gap-2.5 px-4 py-2.5 rounded-[12px] text-[13px] font-medium transition {{ $tab === $key ? 'bg-[var(--zf-accent)] text-white' : 'text-[var(--zf-muted)] hover:bg-[var(--zf-surface)] hover:text-white' }}">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="{{ $meta['icon'] }}" />
+                </svg>
+                <span>{{ $meta['label'] }}</span>
             </a>
         @endforeach
     </aside>
@@ -29,30 +33,6 @@
     <!-- Settings Content -->
     <div class="lg:col-span-9 space-y-6">
         @if ($tab === 'security')
-            <!-- Theme Selector -->
-            <div x-data="{ theme: window.getZefoTheme ? window.getZefoTheme() : 'system' }"
-                 class="rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 space-y-4">
-                <div>
-                    <h2 class="font-display font-bold text-[17px] text-white">Tema Tampilan</h2>
-                    <p class="text-[12px] text-[var(--zf-muted)]">Pilih mode gelap, terang, atau otomatis mengikuti pengaturan device Anda.</p>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 max-w-[540px]">
-                    @foreach ([
-                        ['key' => 'system', 'label' => 'Ikuti Device', 'desc' => 'Otomatis'],
-                        ['key' => 'dark', 'label' => 'Mode Gelap', 'desc' => 'Dark'],
-                        ['key' => 'light', 'label' => 'Mode Terang', 'desc' => 'Light'],
-                    ] as $opt)
-                        <button type="button"
-                                @click="theme = '{{ $opt['key'] }}'; window.setZefoTheme('{{ $opt['key'] }}')"
-                                :class="theme === '{{ $opt['key'] }}' ? 'bg-[var(--zf-accent)] border-[var(--zf-accent)] text-white' : 'bg-[var(--zf-surface)] border-[var(--zf-border)] text-[var(--zf-muted)] hover:text-white'"
-                                class="flex items-center justify-between sm:flex-col sm:items-start gap-1 rounded-[14px] border px-4 py-3 text-left transition">
-                            <span class="text-[13px] font-semibold">{{ $opt['label'] }}</span>
-                            <span class="text-[11px] font-mono opacity-75">{{ $opt['desc'] }}</span>
-                        </button>
-                    @endforeach
-                </div>
-            </div>
-
             <div class="rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 space-y-5">
                 <h2 class="font-display font-bold text-[17px] text-white">Keamanan & Kontrol Token</h2>
                 <form method="POST" action="{{ route('console.settings.security') }}" class="space-y-4 max-w-[540px]">
@@ -80,6 +60,34 @@
                     @endforeach
                     <button type="submit" class="px-6 py-2.5 rounded-full bg-[var(--zf-accent)] text-white text-[13px] font-medium">Simpan Keamanan</button>
                 </form>
+            </div>
+        @elseif ($tab === 'appearance')
+            <div x-data="{ theme: window.getZefoTheme ? window.getZefoTheme() : 'system' }"
+                 class="rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 space-y-5">
+                <div>
+                    <h2 class="font-display font-bold text-[17px] text-white">Tema Tampilan</h2>
+                    <p class="text-[12px] text-[var(--zf-muted)]">Pilih mode gelap, terang, atau otomatis mengikuti pengaturan device Anda.</p>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-[600px]">
+                    @foreach ([
+                        ['key' => 'system', 'label' => 'Ikuti Device', 'desc' => 'Otomatis', 'icon' => 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z'],
+                        ['key' => 'dark', 'label' => 'Mode Gelap', 'desc' => 'Dark', 'icon' => 'M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z'],
+                        ['key' => 'light', 'label' => 'Mode Terang', 'desc' => 'Light', 'icon' => 'M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z'],
+                    ] as $opt)
+                        <button type="button"
+                                @click="theme = '{{ $opt['key'] }}'; window.setZefoTheme('{{ $opt['key'] }}')"
+                                :class="theme === '{{ $opt['key'] }}' ? 'bg-[var(--zf-accent)] border-[var(--zf-accent)] text-white' : 'bg-[var(--zf-surface)] border-[var(--zf-border)] text-[var(--zf-muted)] hover:text-white'"
+                                class="flex items-center gap-3 rounded-[14px] border px-4 py-3.5 text-left transition">
+                            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="{{ $opt['icon'] }}" />
+                            </svg>
+                            <div class="min-w-0">
+                                <span class="block text-[13px] font-semibold leading-tight">{{ $opt['label'] }}</span>
+                                <span class="block text-[11px] font-mono opacity-75">{{ $opt['desc'] }}</span>
+                            </div>
+                        </button>
+                    @endforeach
+                </div>
             </div>
         @elseif ($tab === 'providers')
             <!-- Test & Load Models BEFORE Save -->
