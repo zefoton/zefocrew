@@ -8,11 +8,11 @@
     $canEdit = auth()->user()->canEditFeature('notes');
     $colorStyles = [
         'default' => ['bg' => 'bg-[var(--zf-surface)]', 'border' => 'border-[var(--zf-border)]', 'dot' => 'bg-slate-400', 'label' => 'Default'],
-        'amber' => ['bg' => 'bg-amber-950/35', 'border' => 'border-amber-500/40', 'dot' => 'bg-amber-400', 'label' => 'Kuning'],
-        'emerald' => ['bg' => 'bg-emerald-950/35', 'border' => 'border-emerald-500/40', 'dot' => 'bg-emerald-400', 'label' => 'Hijau'],
-        'sky' => ['bg' => 'bg-sky-950/35', 'border' => 'border-sky-500/40', 'dot' => 'bg-sky-400', 'label' => 'Biru'],
-        'indigo' => ['bg' => 'bg-indigo-950/40', 'border' => 'border-indigo-500/40', 'dot' => 'bg-indigo-400', 'label' => 'Indigo'],
-        'rose' => ['bg' => 'bg-rose-950/35', 'border' => 'border-rose-500/40', 'dot' => 'bg-rose-400', 'label' => 'Merah'],
+        'amber' => ['bg' => 'bg-amber-500/10', 'border' => 'border-amber-500/35', 'dot' => 'bg-amber-400', 'label' => 'Kuning'],
+        'emerald' => ['bg' => 'bg-emerald-500/10', 'border' => 'border-emerald-500/35', 'dot' => 'bg-emerald-400', 'label' => 'Hijau'],
+        'sky' => ['bg' => 'bg-sky-500/10', 'border' => 'border-sky-500/35', 'dot' => 'bg-sky-400', 'label' => 'Biru'],
+        'indigo' => ['bg' => 'bg-indigo-500/10', 'border' => 'border-indigo-500/35', 'dot' => 'bg-indigo-400', 'label' => 'Indigo'],
+        'rose' => ['bg' => 'bg-rose-500/10', 'border' => 'border-rose-500/35', 'dot' => 'bg-rose-400', 'label' => 'Merah'],
     ];
     $csrf = csrf_token();
 @endphp
@@ -151,7 +151,7 @@
     @if ($pinnedNotes->isNotEmpty())
         <div class="space-y-2.5">
             <h3 class="text-[11px] font-mono uppercase tracking-[0.14em] text-[var(--zf-dim)] px-1">Disematkan</h3>
-            <div class="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-start">
                 @foreach ($pinnedNotes as $note)
                     @include('console.partials.note-card', ['note' => $note, 'colorStyles' => $colorStyles, 'canEdit' => $canEdit, 'csrf' => $csrf])
                 @endforeach
@@ -165,7 +165,7 @@
             @if ($pinnedNotes->isNotEmpty())
                 <h3 class="text-[11px] font-mono uppercase tracking-[0.14em] text-[var(--zf-dim)] px-1">Lainnya</h3>
             @endif
-            <div class="columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-4 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 items-start">
                 @foreach ($otherNotes as $note)
                     @include('console.partials.note-card', ['note' => $note, 'colorStyles' => $colorStyles, 'canEdit' => $canEdit, 'csrf' => $csrf])
                 @endforeach
@@ -247,11 +247,11 @@
 function notesBoard() {
     const colorMap = {
         default: 'bg-[var(--zf-surface)] border-[var(--zf-border)]',
-        amber: 'bg-amber-950/35 border-amber-500/40',
-        emerald: 'bg-emerald-950/35 border-emerald-500/40',
-        sky: 'bg-sky-950/35 border-sky-500/40',
-        indigo: 'bg-indigo-950/40 border-indigo-500/40',
-        rose: 'bg-rose-950/35 border-rose-500/40',
+        amber: 'bg-[var(--zf-surface)] border-amber-500/50',
+        emerald: 'bg-[var(--zf-surface)] border-emerald-500/50',
+        sky: 'bg-[var(--zf-surface)] border-sky-500/50',
+        indigo: 'bg-[var(--zf-surface)] border-indigo-500/50',
+        rose: 'bg-[var(--zf-surface)] border-rose-500/50',
     };
     return {
         composerOpen: false,

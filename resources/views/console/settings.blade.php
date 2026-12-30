@@ -29,6 +29,30 @@
     <!-- Settings Content -->
     <div class="lg:col-span-9 space-y-6">
         @if ($tab === 'security')
+            <!-- Theme Selector -->
+            <div x-data="{ theme: window.getZefoTheme ? window.getZefoTheme() : 'system' }"
+                 class="rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-5 sm:p-6 space-y-4">
+                <div>
+                    <h2 class="font-display font-bold text-[17px] text-white">Tema Tampilan</h2>
+                    <p class="text-[12px] text-[var(--zf-muted)]">Pilih mode gelap, terang, atau otomatis mengikuti pengaturan device Anda.</p>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 max-w-[540px]">
+                    @foreach ([
+                        ['key' => 'system', 'label' => 'Ikuti Device', 'desc' => 'Otomatis'],
+                        ['key' => 'dark', 'label' => 'Mode Gelap', 'desc' => 'Dark'],
+                        ['key' => 'light', 'label' => 'Mode Terang', 'desc' => 'Light'],
+                    ] as $opt)
+                        <button type="button"
+                                @click="theme = '{{ $opt['key'] }}'; window.setZefoTheme('{{ $opt['key'] }}')"
+                                :class="theme === '{{ $opt['key'] }}' ? 'bg-[var(--zf-accent)] border-[var(--zf-accent)] text-white' : 'bg-[var(--zf-surface)] border-[var(--zf-border)] text-[var(--zf-muted)] hover:text-white'"
+                                class="flex items-center justify-between sm:flex-col sm:items-start gap-1 rounded-[14px] border px-4 py-3 text-left transition">
+                            <span class="text-[13px] font-semibold">{{ $opt['label'] }}</span>
+                            <span class="text-[11px] font-mono opacity-75">{{ $opt['desc'] }}</span>
+                        </button>
+                    @endforeach
+                </div>
+            </div>
+
             <div class="rounded-[20px] bg-[var(--zf-card)] border border-[var(--zf-border)] p-6 space-y-5">
                 <h2 class="font-display font-bold text-[17px] text-white">Keamanan & Kontrol Token</h2>
                 <form method="POST" action="{{ route('console.settings.security') }}" class="space-y-4 max-w-[540px]">

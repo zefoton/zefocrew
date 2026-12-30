@@ -12,7 +12,7 @@
     ];
 @endphp
 
-<div class="break-inside-avoid rounded-[16px] border p-4 space-y-3 transition hover:border-white/25 {{ $style['bg'] }} {{ $style['border'] }}">
+<div class="min-w-0 overflow-hidden rounded-[16px] border p-4 space-y-3 transition hover:border-[var(--zf-accent)]/60 {{ $style['bg'] }} {{ $style['border'] }}">
     <div class="flex items-start justify-between gap-2">
         <div class="min-w-0 flex-1 {{ $canEdit ? 'cursor-pointer' : '' }}"
              @if ($canEdit) @click='openEdit(@json($notePayload))' @endif>
@@ -56,7 +56,7 @@
         </div>
     @endif
 
-    <div class="flex items-center justify-between gap-2 pt-2 border-t border-white/10 text-[11px]">
+    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--zf-divider)] text-[11px]">
         <div class="flex items-center gap-1.5 font-mono text-[var(--zf-dim)]">
             <span>#{{ $note->id }}</span>
             @if ($note->source && $note->source !== 'web')

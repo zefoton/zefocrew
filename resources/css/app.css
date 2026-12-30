@@ -36,6 +36,49 @@
     --zf-crit: #EF4444;
 }
 
+html.light {
+    color-scheme: light;
+    --zf-canvas: #F4F6FA;
+    --zf-header: #FFFFFF;
+    --zf-surface: #FFFFFF;
+    --zf-card: #FFFFFF;
+    --zf-card-alt: #F8FAFC;
+    --zf-subtle: #EDF1F7;
+    --zf-banner: #E2E8F0;
+    --zf-border: #DCE2EC;
+    --zf-divider: #E6EBF3;
+    --zf-text: #0F172A;
+    --zf-muted: #475569;
+    --zf-dim: #64748B;
+}
+
+html.light .bg-\[\#07090E\],
+html.light .bg-\[\#07090E\]\/90 {
+    background-color: var(--zf-header) !important;
+}
+
+html.light .text-white:not(.bg-\[var\(--zf-accent\)\]):not([class*="bg-[#3B5BFF]"]):not([class*="bg-emerald"]):not([class*="bg-rose"]):not([class*="bg-amber"]):not([class*="bg-sky"]) {
+    color: var(--zf-text);
+}
+
+html.light .hover\:text-white:hover:not(.bg-\[var\(--zf-accent\)\]) {
+    color: var(--zf-text);
+}
+
+html.light .bg-\[var\(--zf-accent\)\],
+html.light .bg-\[var\(--zf-accent\)\].text-white {
+    color: #FFFFFF !important;
+}
+
+html.light .bg-black\/25 {
+    background-color: rgba(15, 23, 42, 0.06) !important;
+}
+
+html.light .border-white\/10,
+html.light .border-white\/25 {
+    border-color: var(--zf-border) !important;
+}
+
 html {
     background-color: var(--zf-canvas);
     color: var(--zf-text);

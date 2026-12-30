@@ -6,6 +6,34 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'ZefoCrew - Your AI Workspace')</title>
     <link rel="icon" type="image/png" href="/images/zefoton-icon-white.png">
+    <script>
+        (function () {
+            function applyZefoTheme(mode) {
+                var resolved = mode;
+                if (mode !== 'dark' && mode !== 'light') {
+                    resolved = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                }
+                document.documentElement.classList.remove('dark', 'light');
+                document.documentElement.classList.add(resolved);
+            }
+            var saved = localStorage.getItem('zefocrew_theme') || 'system';
+            applyZefoTheme(saved);
+            window.setZefoTheme = function (mode) {
+                localStorage.setItem('zefocrew_theme', mode);
+                applyZefoTheme(mode);
+            };
+            window.getZefoTheme = function () {
+                return localStorage.getItem('zefocrew_theme') || 'system';
+            };
+            if (window.matchMedia) {
+                window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function () {
+                    if ((localStorage.getItem('zefocrew_theme') || 'system') === 'system') {
+                        applyZefoTheme('system');
+                    }
+                });
+            }
+        })();
+    </script>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 @php
