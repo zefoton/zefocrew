@@ -77,7 +77,9 @@ Route::middleware(['auth', 'session.token'])
         // Notes / Catatan (Google Keep-style, viewable by all, editable with permission)
         Route::get('/notes', [NotesController::class, 'index'])->name('notes');
         Route::post('/notes', [NotesController::class, 'store'])->name('notes.store');
+        Route::post('/notes/permissions', [NotesController::class, 'updateGlobalPermissions'])->name('notes.permissions');
         Route::patch('/notes/{note}', [NotesController::class, 'update'])->name('notes.update');
+        Route::patch('/notes/{note}/permissions', [NotesController::class, 'updateCardPermissions'])->name('notes.card-permissions');
         Route::post('/notes/{note}/pin', [NotesController::class, 'togglePin'])->name('notes.pin');
         Route::post('/notes/{note}/archive', [NotesController::class, 'toggleArchive'])->name('notes.archive');
         Route::post('/notes/{note}/check/{index}', [NotesController::class, 'toggleCheck'])->name('notes.check');

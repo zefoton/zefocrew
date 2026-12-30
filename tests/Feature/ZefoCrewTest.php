@@ -1892,7 +1892,7 @@ class ZefoCrewTest extends TestCase
             'role_title' => 'Personal Assistant',
             'channel' => 'whatsapp',
             'ai_model_id' => $model->id,
-            'whitelist_numbers' => ['628111111111', '628222222222'],
+            'whitelist_senders' => '628111111111,628222222222',
             'is_active' => true,
         ]);
 
@@ -1917,5 +1917,58 @@ class ZefoCrewTest extends TestCase
         $aiReply = $router->replyAsAssistant($assistant, 'Catatkan rapat besok jam 10 WIB', 'whatsapp:628111111111@s.whatsapp.net', null, '628111111111');
         $this->assertStringContainsString('Rapat Besok', $aiReply);
         $this->assertDatabaseHas('notes', ['title' => 'Rapat Besok', 'source' => 'assistant', 'is_pinned' => true]);
+
+        // 4. Per-Note ACL & Global Notes Create Permissions
+        $privateNote = \App\Models\Note::create([
+            'title' => 'Rahasia Owner',
+            'type' => 'note',
+            'content' => 'Hanya untuk global whitelist',
+            'source' => 'web',
+        ]);
+        $sharedNote = \App\Models\Note::create([
+            'title' => 'Catatan Tim',
+            'type' => 'note',
+            'content' => 'Versi awal',
+            'source' => 'web',
+        ]);
+
+        // Non-global sender natural language intent hard-gated before LLM
+        $hardDenied = $router->replyAsAssistant($assistant, 'Tolong tampilkan catatan rahasia owner', 'whatsapp:628222222222@s.whatsapp.net', null, '628222222222');
+        $this->assertStringContainsString('Akses ditolak', $hardDenied);
+
+        // Admin grants per-card view + edit (without delete) to contact whatsapp:628222222222 on $sharedNote
+        $this->actingAs($admin)->withSession($session)
+            ->patch("/s/notes-session/console/notes/{$sharedNote->id}/permissions", [
+                '_token' => 'notes-csrf',
+                'contacts' => [
+                    'whatsapp:628222222222' => ['view' => '1', 'edit' => '1'],
+                ],
+            ])->assertRedirect();
+
+        // Non-global sender sees ONLY $sharedNote, NOT $privateNote
+        $listForB = $router->replyAsAssistant($assistant, '/catatan list', 'whatsapp:628222222222@s.whatsapp.net', null, '628222222222');
+        $this->assertStringContainsString('Catatan Tim', $listForB);
+        $this->assertStringNotContainsString('Rahasia Owner', $listForB);
+
+        // Non-global sender cannot delete $sharedNote (no delete permission)
+        $delDenied = $router->replyAsAssistant($assistant, '/catatan hapus Catatan Tim', 'whatsapp:628222222222@s.whatsapp.net', null, '628222222222');
+        $this->assertStringContainsString('Akses ditolak', $delDenied);
+        $this->assertNotNull(\App\Models\Note::find($sharedNote->id));
+
+        // Admin grants Assistant-level create permission -> non-global sender can create their own note
+        $this->actingAs($admin)->withSession($session)
+            ->post('/s/notes-session/console/notes/permissions', [
+                '_token' => 'notes-csrf',
+                'assistants' => [$assistant->id],
+            ])->assertRedirect();
+
+        $createdByB = $router->replyAsAssistant($assistant, '/catatan tambah Catatan Pribadi B | Isi B', 'whatsapp:628222222222@s.whatsapp.net', null, '628222222222');
+        $this->assertStringContainsString('Catatan #', $createdByB);
+        $this->assertDatabaseHas('notes', ['title' => 'Catatan Pribadi B', 'owner_sender_id' => 'whatsapp:628222222222']);
+
+        // Global whitelist (628111111111) ALWAYS sees all notes including $privateNote and $createdByB
+        $listForGlobal = $router->replyAsAssistant($assistant, '/catatan list', 'whatsapp:628111111111@s.whatsapp.net', null, '628111111111');
+        $this->assertStringContainsString('Rahasia Owner', $listForGlobal);
+        $this->assertStringContainsString('Catatan Pribadi B', $listForGlobal);
     }
 }

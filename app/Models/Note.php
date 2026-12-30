@@ -19,10 +19,13 @@ class Note extends Model
         'is_archived',
         'source',
         'created_by',
+        'owner_sender_id',
+        'access_rules',
     ];
 
     protected $casts = [
         'items' => 'array',
+        'access_rules' => 'array',
         'is_pinned' => 'boolean',
         'is_archived' => 'boolean',
     ];

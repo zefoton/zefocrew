@@ -34,20 +34,33 @@
             @endforeach
         </div>
 
-        <form method="GET" action="{{ route('console.notes') }}" class="flex items-center gap-2 w-full lg:w-auto">
-            <input type="hidden" name="filter" value="{{ $filter }}">
-            <div class="relative flex-1 lg:w-72">
-                <input type="text" name="q" value="{{ $search }}" placeholder="Cari catatan atau checklist..."
-                       class="w-full rounded-full bg-[var(--zf-surface)] border border-[var(--zf-border)] pl-4 pr-9 py-2 text-[13px] text-white placeholder-[var(--zf-dim)] focus:outline-none focus:border-[var(--zf-accent)]">
-                @if ($search !== '')
-                    <a href="{{ route('console.notes', ['filter' => $filter]) }}"
-                       class="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--zf-dim)] hover:text-white text-[12px]">✕</a>
-                @endif
-            </div>
-            <button type="submit" class="px-4 py-2 rounded-full bg-[var(--zf-card)] border border-[var(--zf-border)] text-[12px] text-[var(--zf-muted)] hover:text-white">
-                Cari
-            </button>
-        </form>
+        <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+            <form method="GET" action="{{ route('console.notes') }}" class="flex items-center gap-2 flex-1 lg:flex-initial">
+                <input type="hidden" name="filter" value="{{ $filter }}">
+                <div class="relative flex-1 lg:w-64">
+                    <input type="text" name="q" value="{{ $search }}" placeholder="Cari catatan atau checklist..."
+                           class="w-full rounded-full bg-[var(--zf-surface)] border border-[var(--zf-border)] pl-4 pr-9 py-2 text-[13px] text-white placeholder-[var(--zf-dim)] focus:outline-none focus:border-[var(--zf-accent)]">
+                    @if ($search !== '')
+                        <a href="{{ route('console.notes', ['filter' => $filter]) }}"
+                           class="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--zf-dim)] hover:text-white text-[12px]">✕</a>
+                    @endif
+                </div>
+                <button type="submit" class="px-4 py-2 rounded-full bg-[var(--zf-card)] border border-[var(--zf-border)] text-[12px] text-[var(--zf-muted)] hover:text-white">
+                    Cari
+                </button>
+            </form>
+            @if ($canEdit)
+                <button type="button" @click="globalPermOpen = true"
+                        title="Pengaturan izin pembuatan catatan dari Assistant/WhatsApp"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[var(--zf-surface)] border border-[var(--zf-border)] text-[12px] text-[var(--zf-muted)] hover:text-white transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    <span>Izin Buat</span>
+                </button>
+            @endif
+        </div>
     </div>
 
     @if (! $canEdit)
@@ -240,6 +253,170 @@
                 </form>
             </div>
         </div>
+
+        <!-- Global Notes Create Permission Modal -->
+        <div x-show="globalPermOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" style="display: none;">
+            <div @click.away="globalPermOpen = false" class="w-full max-w-[560px] rounded-[20px] bg-[var(--zf-surface)] border border-[var(--zf-border)] p-5 space-y-4 shadow-2xl max-h-[88vh] overflow-y-auto">
+                <div class="flex items-center justify-between border-b border-[var(--zf-divider)] pb-3">
+                    <div>
+                        <h3 class="font-display font-bold text-[17px] text-white">Izin Pembuatan Catatan (Channel/AI)</h3>
+                        <p class="text-[11px] text-[var(--zf-muted)]">Pilih Assistant atau kontak whitelist yang boleh membuat catatan baru.</p>
+                    </div>
+                    <button type="button" @click="globalPermOpen = false" class="text-[var(--zf-muted)] hover:text-white">✕</button>
+                </div>
+                <form method="POST" action="{{ route('console.notes.permissions') }}" class="space-y-4">
+                    @csrf
+                    <div class="rounded-[12px] bg-emerald-500/10 border border-emerald-500/35 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                        <div>
+                            <p class="text-[12px] font-semibold text-white">Whitelist Pengaturan Global</p>
+                            <p class="text-[11px] text-[var(--zf-muted)]">Default &amp; terkunci: selalu bisa buat, lihat, ubah, dan hapus semua catatan.</p>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-[10px] font-mono text-emerald-300 shrink-0">DEFAULT</span>
+                    </div>
+
+                    <div class="space-y-2">
+                        <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Berdasarkan Whitelist Assistant</p>
+                        @forelse ($accessOptions['assistants'] as $asst)
+                            <label class="flex items-center justify-between gap-3 rounded-[12px] bg-[var(--zf-card)] border border-[var(--zf-border)] px-3.5 py-2.5 cursor-pointer">
+                                <div class="min-w-0">
+                                    <span class="block text-[13px] font-medium text-white truncate">{{ $asst['name'] }}</span>
+                                    <span class="block text-[11px] font-mono text-[var(--zf-dim)]">{{ strtoupper($asst['channel']) }} · {{ $asst['member_count'] }} anggota whitelist</span>
+                                </div>
+                                <input type="checkbox" name="assistants[]" value="{{ $asst['id'] }}"
+                                       {{ in_array($asst['id'], $globalCreatePerms['assistants'], true) ? 'checked' : '' }}
+                                       class="rounded border-[var(--zf-border)] bg-[var(--zf-canvas)] text-[var(--zf-accent)]">
+                            </label>
+                        @empty
+                            <p class="text-[12px] text-[var(--zf-dim)]">Belum ada Assistant aktif.</p>
+                        @endforelse
+                    </div>
+
+                    @if (! empty($accessOptions['contacts']))
+                        <div class="space-y-2">
+                            <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Berdasarkan Kontak Whitelist Assistant</p>
+                            <div class="max-h-44 overflow-y-auto space-y-1.5 pr-1">
+                                @foreach ($accessOptions['contacts'] as $c)
+                                    <label class="flex items-center justify-between gap-3 rounded-[12px] bg-[var(--zf-card)] border border-[var(--zf-border)] px-3.5 py-2 cursor-pointer">
+                                        <div class="min-w-0">
+                                            <span class="block text-[12px] font-mono text-white truncate">{{ $c['id'] }}</span>
+                                            <span class="block text-[10px] text-[var(--zf-dim)] truncate">{{ strtoupper($c['channel']) }} · {{ implode(', ', $c['assistants']) }}</span>
+                                        </div>
+                                        <input type="checkbox" name="contacts[]" value="{{ $c['key'] }}"
+                                               {{ in_array($c['key'], $globalCreatePerms['contacts'], true) ? 'checked' : '' }}
+                                               class="rounded border-[var(--zf-border)] bg-[var(--zf-canvas)] text-[var(--zf-accent)]">
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+
+                    <div class="flex justify-end gap-2 pt-2 border-t border-[var(--zf-divider)]">
+                        <button type="button" @click="globalPermOpen = false" class="px-4 py-1.5 rounded-full text-[12px] text-[var(--zf-muted)] hover:text-white">Batal</button>
+                        <button type="submit" class="px-5 py-1.5 rounded-full bg-[var(--zf-accent)] hover:bg-[var(--zf-accent-hover)] text-white text-[12px] font-medium">Simpan Izin</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Per-Card Access Permission Modal -->
+        <div x-show="accessOpen" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" style="display: none;">
+            <div @click.away="accessOpen = false" class="w-full max-w-[620px] rounded-[20px] bg-[var(--zf-surface)] border border-[var(--zf-border)] p-5 space-y-4 shadow-2xl max-h-[88vh] overflow-y-auto">
+                <div class="flex items-center justify-between border-b border-[var(--zf-divider)] pb-3">
+                    <div class="min-w-0">
+                        <h3 class="font-display font-bold text-[17px] text-white truncate">Izin Akses Catatan: <span x-text="accessNote.title || ('#' + accessNote.id)"></span></h3>
+                        <p class="text-[11px] text-[var(--zf-muted)]">Atur siapa yang boleh melihat, mengubah, atau menghapus catatan ini.</p>
+                    </div>
+                    <button type="button" @click="accessOpen = false" class="text-[var(--zf-muted)] hover:text-white">✕</button>
+                </div>
+
+                <form method="POST" :action="accessAction()" class="space-y-4">
+                    @csrf
+                    @method('PATCH')
+                    <div class="rounded-[12px] bg-emerald-500/10 border border-emerald-500/35 px-3.5 py-2.5 flex items-center justify-between gap-2">
+                        <div>
+                            <p class="text-[12px] font-semibold text-white">Whitelist Pengaturan Global</p>
+                            <p class="text-[11px] text-[var(--zf-muted)]">Lihat · Ubah · Hapus (Default &amp; tidak bisa diubah)</p>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-[10px] font-mono text-emerald-300 shrink-0">TERKUNCI</span>
+                    </div>
+
+                    <div class="space-y-2">
+                        <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Per Assistant (Semua Anggota Whitelist)</p>
+                        @forelse ($accessOptions['assistants'] as $asst)
+                            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-[12px] bg-[var(--zf-card)] border border-[var(--zf-border)] px-3.5 py-2.5">
+                                <div class="min-w-0">
+                                    <span class="block text-[13px] font-medium text-white truncate">{{ $asst['name'] }}</span>
+                                    <span class="block text-[10px] font-mono text-[var(--zf-dim)]">{{ strtoupper($asst['channel']) }} · {{ $asst['member_count'] }} anggota</span>
+                                </div>
+                                <div class="flex items-center gap-3 text-[12px] text-[var(--zf-muted)] shrink-0">
+                                    <label class="inline-flex items-center gap-1 cursor-pointer">
+                                        <input type="checkbox" name="assistants[{{ $asst['id'] }}][view]" value="1"
+                                               :checked="hasRule('assistants', '{{ $asst['id'] }}', 'view')"
+                                               class="rounded border-[var(--zf-border)] bg-[var(--zf-canvas)] text-[var(--zf-accent)]">
+                                        <span>Lihat</span>
+                                    </label>
+                                    <label class="inline-flex items-center gap-1 cursor-pointer">
+                                        <input type="checkbox" name="assistants[{{ $asst['id'] }}][edit]" value="1"
+                                               :checked="hasRule('assistants', '{{ $asst['id'] }}', 'edit')"
+                                               class="rounded border-[var(--zf-border)] bg-[var(--zf-canvas)] text-[var(--zf-accent)]">
+                                        <span>Ubah</span>
+                                    </label>
+                                    <label class="inline-flex items-center gap-1 cursor-pointer">
+                                        <input type="checkbox" name="assistants[{{ $asst['id'] }}][delete]" value="1"
+                                               :checked="hasRule('assistants', '{{ $asst['id'] }}', 'delete')"
+                                               class="rounded border-[var(--zf-border)] bg-[var(--zf-canvas)] text-[var(--zf-accent)]">
+                                        <span>Hapus</span>
+                                    </label>
+                                </div>
+                            </div>
+                        @empty
+                            <p class="text-[12px] text-[var(--zf-dim)]">Belum ada Assistant.</p>
+                        @endforelse
+                    </div>
+
+                    @if (! empty($accessOptions['contacts']))
+                        <div class="space-y-2">
+                            <p class="text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--zf-dim)]">Per Kontak (Dari Whitelist Assistant)</p>
+                            <div class="max-h-48 overflow-y-auto space-y-1.5 pr-1">
+                                @foreach ($accessOptions['contacts'] as $c)
+                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-[12px] bg-[var(--zf-card)] border border-[var(--zf-border)] px-3.5 py-2">
+                                        <div class="min-w-0">
+                                            <span class="block text-[12px] font-mono text-white truncate">{{ $c['id'] }}</span>
+                                            <span class="block text-[10px] text-[var(--zf-dim)] truncate">{{ strtoupper($c['channel']) }} · {{ implode(', ', $c['assistants']) }}</span>
+                                        </div>
+                                        <div class="flex items-center gap-3 text-[12px] text-[var(--zf-muted)] shrink-0">
+                                            <label class="inline-flex items-center gap-1 cursor-pointer">
+                                                <input type="checkbox" name="contacts[{{ $c['key'] }}][view]" value="1"
+                                                       :checked="hasRule('contacts', '{{ $c['key'] }}', 'view')"
+                                                       class="rounded border-[var(--zf-border)] bg-[var(--zf-canvas)] text-[var(--zf-accent)]">
+                                                <span>Lihat</span>
+                                            </label>
+                                            <label class="inline-flex items-center gap-1 cursor-pointer">
+                                                <input type="checkbox" name="contacts[{{ $c['key'] }}][edit]" value="1"
+                                                       :checked="hasRule('contacts', '{{ $c['key'] }}', 'edit')"
+                                                       class="rounded border-[var(--zf-border)] bg-[var(--zf-canvas)] text-[var(--zf-accent)]">
+                                                <span>Ubah</span>
+                                            </label>
+                                            <label class="inline-flex items-center gap-1 cursor-pointer">
+                                                <input type="checkbox" name="contacts[{{ $c['key'] }}][delete]" value="1"
+                                                       :checked="hasRule('contacts', '{{ $c['key'] }}', 'delete')"
+                                                       class="rounded border-[var(--zf-border)] bg-[var(--zf-canvas)] text-[var(--zf-accent)]">
+                                                <span>Hapus</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+
+                    <div class="flex justify-end gap-2 pt-2 border-t border-[var(--zf-divider)]">
+                        <button type="button" @click="accessOpen = false" class="px-4 py-1.5 rounded-full text-[12px] text-[var(--zf-muted)] hover:text-white">Batal</button>
+                        <button type="submit" class="px-5 py-1.5 rounded-full bg-[var(--zf-accent)] hover:bg-[var(--zf-accent-hover)] text-white text-[12px] font-medium">Simpan Akses</button>
+                    </div>
+                </form>
+            </div>
+        </div>
     @endif
 </div>
 
@@ -255,9 +432,27 @@ function notesBoard() {
     };
     return {
         composerOpen: false,
+        globalPermOpen: false,
+        accessOpen: false,
+        accessNote: { id: null, title: '', access_rules: { assistants: {}, contacts: {} } },
         newNote: { title: '', type: 'note', content: '', items: [{ text: '', done: false }], color: 'default', is_pinned: false },
         editOpen: false,
         editNote: { id: null, title: '', type: 'note', content: '', items: [], color: 'default', is_pinned: false, is_archived: false },
+        openAccess(note) {
+            this.accessNote = {
+                id: note.id,
+                title: note.title || '',
+                access_rules: note.access_rules || { assistants: {}, contacts: {} },
+            };
+            this.accessOpen = true;
+        },
+        hasRule(group, key, ability) {
+            const rules = this.accessNote.access_rules && this.accessNote.access_rules[group] ? this.accessNote.access_rules[group] : {};
+            return Boolean(rules[key] && rules[key][ability]);
+        },
+        accessAction() {
+            return '{{ route('console.notes') }}/' + this.accessNote.id + '/permissions';
+        },
         openComposer(type) {
             this.newNote = {
                 title: '',

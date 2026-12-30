@@ -162,19 +162,25 @@ class AssistantRouterService
             return $this->handleScheduleSlashCommand(trim((string) ($jm[1] ?? '')), $assistant, (string) $senderId, $groupId);
         }
 
-        // 1a-notes. Direct /catatan or /notes slash command inside Assistant (Global whitelist only)
+        // 1a-notes. Direct /catatan or /notes slash command inside Assistant (Global whitelist + per-note ACL)
         if (preg_match('/^\/(?:catatan|notes?)(?:\s+(.*))?$/is', $cleanBody, $nm)) {
-            if (! $isGlobalAllowed) {
+            $noteService = app(NoteService::class);
+            $noteCtx = [
+                'assistant' => $assistant,
+                'channel' => $assistant->channel,
+                'sender_id' => $senderId,
+                'is_global' => $isGlobalAllowed,
+            ];
+            $reply = $noteService->handleSlashCommand(trim((string) ($nm[1] ?? '')), 'assistant', $noteCtx);
+            if (str_starts_with($reply, 'Akses ditolak')) {
                 AuditLogService::record('assistant_note_denied', [
                     'assistant_id' => $assistant->id,
                     'channel' => $assistant->channel,
                     'sender_id' => $senderId,
                 ]);
-
-                return 'Akses ditolak: hanya nomor atau ID yang terdaftar di whitelist pengaturan global channel yang diizinkan mengelola Catatan.';
             }
 
-            return app(NoteService::class)->handleSlashCommand(trim((string) ($nm[1] ?? '')), 'assistant');
+            return $reply;
         }
 
         // 1b. Direct /tugas slash command inside Assistant (1x by default, or recurring if "tiap/setiap/..." present)
@@ -232,6 +238,27 @@ class AssistantRouterService
             return 'Akses ditolak: Anda masuk whitelist anggota Assistant ini, tetapi hanya nomor atau ID yang terdaftar di whitelist pengaturan global channel yang diizinkan membuat atau mengubah Jobs/Cron.';
         }
 
+        $noteService = app(NoteService::class);
+        $noteCtx = [
+            'assistant' => $assistant,
+            'channel' => $assistant->channel,
+            'sender_id' => $senderId,
+            'is_global' => $isGlobalAllowed,
+        ];
+        $canCreateNote = $noteService->canCreateFromChannel($assistant, $assistant->channel, $senderId, $isGlobalAllowed);
+        $viewableNoteSummary = $noteService->formatListForChannel(false, null, 15, $noteCtx);
+        $hasViewableNotes = ! str_starts_with($viewableNoteSummary, 'Belum ada catatan');
+
+        if (! $isGlobalAllowed && ! $canCreateNote && ! $hasViewableNotes && $this->isNoteManagementIntent($cleanBody)) {
+            AuditLogService::record('assistant_note_denied', [
+                'assistant_id' => $assistant->id,
+                'channel' => $assistant->channel,
+                'sender_id' => $senderId,
+            ]);
+
+            return 'Akses ditolak: Anda belum memiliki izin untuk melihat atau mengelola Catatan.';
+        }
+
         $aiModel = $assistant->aiModel;
         $provider = $aiModel?->provider;
         if (! $aiModel || ! $aiModel->is_active || ! $provider || ! $provider->is_active) {
@@ -262,21 +289,30 @@ class AssistantRouterService
                 . "- Jika pengguna meminta HAPUS jadwal yang sudah ada dengan menyebut nama tugasnya, sertakan:\n"
                 . "  [[ZEFO_SCHEDULE_DELETE:{\"target_name\":\"Nama Tugas Persis\"}]]\n"
                 . "- PENTING: Jika nama tugas yang diminta direvisi/dihapus tidak ada di daftar atau salah ketik (typo), JANGAN mengarang dan JANGAN membuat jadwal baru — beritahu pengguna bahwa nama tugas tersebut tidak ditemukan atau typo.";
-
-            $noteSummary = app(NoteService::class)->formatListForChannel(false, null, 15);
-            $noteRule = "\n- Catatan / Checklist (Google Keep) tersimpan saat ini:\n{$noteSummary}\n"
-                . "- Jika pengguna meminta BUAT catatan/checklist baru, sertakan satu baris di akhir jawabanmu:\n"
-                . "  [[ZEFO_NOTE_CREATE:{\"title\":\"Judul\",\"type\":\"note|checklist\",\"content\":\"Isi jika note\",\"items\":[\"item 1\",\"item 2\"],\"is_pinned\":false}]]\n"
-                . "- Jika pengguna meminta UBAH catatan (atau pin/arsip), sertakan:\n"
-                . "  [[ZEFO_NOTE_UPDATE:{\"target\":\"id atau judul\",\"title\":\"...\",\"content\":\"...\",\"items\":[\"...\"],\"is_pinned\":true,\"is_archived\":false}]]\n"
-                . "- Jika pengguna meminta CENTANG/SELESAIKAN item checklist, sertakan (item_index mulai 1):\n"
-                . "  [[ZEFO_NOTE_CHECK:{\"target\":\"id atau judul\",\"item_index\":1,\"done\":true}]]\n"
-                . "- Jika pengguna meminta HAPUS catatan, sertakan:\n"
-                . '  [[ZEFO_NOTE_DELETE:{"target":"id atau judul"}]]';
-            $scheduleRule .= $noteRule;
         } else {
             $scheduleRule = "\n- Waktu sistem saat ini: {$nowFormatted} ({$tz}).\n"
-                . "- Pengirim ini TIDAK memiliki izin untuk membuat/mengubah/menghapus Jobs/Cron atau Catatan. Jika diminta, tolak dengan sopan dan jelaskan bahwa hanya nomor/ID whitelist pengaturan global yang berhak.";
+                . "- Pengirim ini TIDAK memiliki izin untuk membuat/mengubah/menghapus Jobs/Cron. Jika diminta, tolak dengan sopan dan jelaskan bahwa hanya nomor/ID whitelist pengaturan global yang berhak.";
+        }
+
+        if ($canCreateNote || $hasViewableNotes) {
+            $noteRule = "\n- Pengirim saat ini ({$senderLabel}): "
+                . ($canCreateNote ? 'BOLEH membuat catatan baru. ' : 'TIDAK boleh membuat catatan baru. ')
+                . "Catatan / Checklist yang BOLEH dilihat oleh pengirim ini:\n{$viewableNoteSummary}\n"
+                . ($canCreateNote
+                    ? "- Jika pengirim meminta BUAT catatan/checklist baru, sertakan satu baris di akhir jawabanmu:\n"
+                        . "  [[ZEFO_NOTE_CREATE:{\"title\":\"Judul\",\"type\":\"note|checklist\",\"content\":\"Isi jika note\",\"items\":[\"item 1\",\"item 2\"],\"is_pinned\":false}]]\n"
+                    : '')
+                . ($hasViewableNotes
+                    ? "- Jika pengirim meminta UBAH catatan di atas (atau pin/arsip), sertakan:\n"
+                        . "  [[ZEFO_NOTE_UPDATE:{\"target\":\"id atau judul\",\"title\":\"...\",\"content\":\"...\",\"items\":[\"...\"],\"is_pinned\":true,\"is_archived\":false}]]\n"
+                        . "- Jika pengirim meminta CENTANG/SELESAIKAN item checklist di atas, sertakan (item_index mulai 1):\n"
+                        . "  [[ZEFO_NOTE_CHECK:{\"target\":\"id atau judul\",\"item_index\":1,\"done\":true}]]\n"
+                        . "- Jika pengirim meminta HAPUS catatan di atas, sertakan:\n"
+                        . '  [[ZEFO_NOTE_DELETE:{"target":"id atau judul"}]]'
+                    : '');
+            $scheduleRule .= $noteRule;
+        } else {
+            $scheduleRule .= "\n- Pengirim ini TIDAK memiliki akses ke Catatan apa pun. Jika diminta melihat/membuat/mengubah catatan, tolak dengan sopan.";
         }
 
         $systemPrompt = "Kamu adalah {$assistant->name}, berperan sebagai {$assistant->role_title}.\n"
@@ -356,16 +392,12 @@ class AssistantRouterService
 
             $rawReply = $res['content'];
             $actionPattern = '/\[\[ZEFO_(?:SCHEDULE|NOTE)_(?:CREATE|UPDATE|CHECK|DELETE):(\{.*?\})\]\]/s';
-            if ($isGlobalAllowed) {
-                $cleanReply = $this->cleanChatFormatting((string) preg_replace($actionPattern, '', $rawReply));
-                if (preg_match('/\[\[(ZEFO_SCHEDULE_(?:CREATE|UPDATE|DELETE):\{.*?\})\]\]/s', $rawReply, $schedMatch)) {
-                    $cleanReply = $this->extractAndPersistScheduleAction($cleanReply . "\n[[{$schedMatch[1]}]]", $assistant, (string) $senderId, $groupId);
-                }
-                if (preg_match('/\[\[(ZEFO_NOTE_(?:CREATE|UPDATE|CHECK|DELETE):\{.*?\})\]\]/s', $rawReply, $noteMatch)) {
-                    $cleanReply = $this->extractAndPersistNoteAction($cleanReply . "\n[[{$noteMatch[1]}]]", $assistant, (string) $senderId);
-                }
-            } else {
-                $cleanReply = $this->cleanChatFormatting((string) preg_replace($actionPattern, '', $rawReply));
+            $cleanReply = $this->cleanChatFormatting((string) preg_replace($actionPattern, '', $rawReply));
+            if ($isGlobalAllowed && preg_match('/\[\[(ZEFO_SCHEDULE_(?:CREATE|UPDATE|DELETE):\{.*?\})\]\]/s', $rawReply, $schedMatch)) {
+                $cleanReply = $this->extractAndPersistScheduleAction($cleanReply . "\n[[{$schedMatch[1]}]]", $assistant, (string) $senderId, $groupId);
+            }
+            if (preg_match('/\[\[(ZEFO_NOTE_(?:CREATE|UPDATE|CHECK|DELETE):\{.*?\})\]\]/s', $rawReply, $noteMatch)) {
+                $cleanReply = $this->extractAndPersistNoteAction($cleanReply . "\n[[{$noteMatch[1]}]]", $assistant, (string) $senderId, $isGlobalAllowed);
             }
             $task->update(['status' => 'completed', 'result' => $cleanReply]);
 
@@ -720,7 +752,12 @@ class AssistantRouterService
         return $msg;
     }
 
-    private function extractAndPersistNoteAction(string $reply, Assistant $assistant, string $senderId): string
+    private function isNoteManagementIntent(string $body): bool
+    {
+        return (bool) preg_match('/\b(catatan|notes?|checklist|centang|catat|catatkan|tulis(?:kan)?\s+catatan|hapus\s+catatan|ubah\s+catatan)\b/i', $body);
+    }
+
+    private function extractAndPersistNoteAction(string $reply, Assistant $assistant, string $senderId, bool $isGlobalAllowed = false): string
     {
         if (! preg_match('/\[\[ZEFO_NOTE_(CREATE|UPDATE|CHECK|DELETE):(\{.*?\})\]\]/s', $reply, $m)) {
             return $reply;
@@ -735,8 +772,21 @@ class AssistantRouterService
         }
 
         $noteService = app(NoteService::class);
+        $channel = $assistant->channel;
+        $ownerKey = $noteService->makeSenderKey($channel, $senderId);
 
         if ($action === 'CREATE') {
+            if (! $noteService->canCreateFromChannel($assistant, $channel, $senderId, $isGlobalAllowed)) {
+                AuditLogService::record('assistant_note_denied', [
+                    'assistant_id' => $assistant->id,
+                    'action' => 'CREATE',
+                    'sender_id' => $senderId,
+                ]);
+                $err = 'Akses ditolak: Anda tidak memiliki izin untuk membuat catatan baru.';
+
+                return $cleanReply !== '' ? "{$cleanReply}\n\n{$err}" : $err;
+            }
+
             $note = $noteService->create([
                 'title' => $payload['title'] ?? null,
                 'type' => ($payload['type'] ?? 'note') === 'checklist' ? 'checklist' : 'note',
@@ -745,6 +795,7 @@ class AssistantRouterService
                 'color' => $payload['color'] ?? 'default',
                 'is_pinned' => (bool) ($payload['is_pinned'] ?? false),
                 'source' => 'assistant',
+                'owner_sender_id' => $ownerKey ?: null,
             ]);
 
             AuditLogService::record('assistant_note_created', [
@@ -760,13 +811,25 @@ class AssistantRouterService
 
         $target = trim((string) ($payload['target'] ?? $payload['target_title'] ?? $payload['id'] ?? $payload['title'] ?? ''));
         $note = $noteService->findByIdOrTitle($target);
-        if (! $note) {
-            $err = "Catatan \"{$target}\" tidak ditemukan.";
+        if (! $note || ! $noteService->canAccessNote($note, 'view', $assistant, $channel, $senderId, $isGlobalAllowed)) {
+            $err = "Catatan \"{$target}\" tidak ditemukan atau Anda tidak memiliki akses.";
 
             return $cleanReply !== '' ? "{$cleanReply}\n\n{$err}" : $err;
         }
 
         if ($action === 'UPDATE') {
+            if (! $noteService->canAccessNote($note, 'edit', $assistant, $channel, $senderId, $isGlobalAllowed)) {
+                AuditLogService::record('assistant_note_denied', [
+                    'assistant_id' => $assistant->id,
+                    'note_id' => $note->id,
+                    'action' => 'UPDATE',
+                    'sender_id' => $senderId,
+                ]);
+                $err = "Akses ditolak: Anda tidak memiliki izin mengubah catatan #{$note->id}.";
+
+                return $cleanReply !== '' ? "{$cleanReply}\n\n{$err}" : $err;
+            }
+
             $updated = $noteService->update($note, $payload);
             AuditLogService::record('assistant_note_updated', [
                 'assistant_id' => $assistant->id,
@@ -779,6 +842,18 @@ class AssistantRouterService
         }
 
         if ($action === 'CHECK') {
+            if (! $noteService->canAccessNote($note, 'edit', $assistant, $channel, $senderId, $isGlobalAllowed)) {
+                AuditLogService::record('assistant_note_denied', [
+                    'assistant_id' => $assistant->id,
+                    'note_id' => $note->id,
+                    'action' => 'CHECK',
+                    'sender_id' => $senderId,
+                ]);
+                $err = "Akses ditolak: Anda tidak memiliki izin mengubah catatan #{$note->id}.";
+
+                return $cleanReply !== '' ? "{$cleanReply}\n\n{$err}" : $err;
+            }
+
             $idx = max(0, ((int) ($payload['item_index'] ?? 1)) - 1);
             $done = array_key_exists('done', $payload) ? (bool) $payload['done'] : null;
             $updated = $noteService->toggleChecklistItem($note, $idx, $done);
@@ -790,6 +865,18 @@ class AssistantRouterService
         }
 
         if ($action === 'DELETE') {
+            if (! $noteService->canAccessNote($note, 'delete', $assistant, $channel, $senderId, $isGlobalAllowed)) {
+                AuditLogService::record('assistant_note_denied', [
+                    'assistant_id' => $assistant->id,
+                    'note_id' => $note->id,
+                    'action' => 'DELETE',
+                    'sender_id' => $senderId,
+                ]);
+                $err = "Akses ditolak: Anda tidak memiliki izin menghapus catatan #{$note->id}.";
+
+                return $cleanReply !== '' ? "{$cleanReply}\n\n{$err}" : $err;
+            }
+
             $id = $note->id;
             $title = $note->displayTitle();
             $note->delete();

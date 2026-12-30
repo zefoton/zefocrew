@@ -56,6 +56,8 @@ class NotesController extends Controller
                 'checklist' => Note::where('is_archived', false)->where('type', 'checklist')->count(),
                 'archived' => Note::where('is_archived', true)->count(),
             ],
+            'accessOptions' => $this->notes->getAvailableAccessOptions(),
+            'globalCreatePerms' => $this->notes->getGlobalCreatePermissions(),
         ]);
     }
 
@@ -184,5 +186,36 @@ class NotesController extends Controller
         AuditLogService::record('note_deleted', ['note_id' => $noteId]);
 
         return back()->with('status', 'Catatan dihapus.');
+    }
+
+    public function updateGlobalPermissions(Request $request): RedirectResponse
+    {
+        abort_unless($request->user()->canEditFeature('notes'), 403);
+
+        $assistants = (array) $request->input('assistants', []);
+        $contacts = (array) $request->input('contacts', []);
+        $this->notes->saveGlobalCreatePermissions($assistants, $contacts);
+
+        AuditLogService::record('notes_global_permissions_updated', [
+            'assistants' => $assistants,
+            'contacts_count' => count($contacts),
+        ]);
+
+        return back()->with('status', 'Izin pembuatan catatan diperbarui.');
+    }
+
+    public function updateCardPermissions(Request $request, Note $note): RedirectResponse
+    {
+        abort_unless($request->user()->canEditFeature('notes'), 403);
+
+        $normalized = $this->notes->normalizeAccessRules([
+            'assistants' => (array) $request->input('assistants', []),
+            'contacts' => (array) $request->input('contacts', []),
+        ]);
+
+        $note->update(['access_rules' => $normalized]);
+        AuditLogService::record('note_permissions_updated', ['note_id' => $note->id]);
+
+        return back()->with('status', "Izin akses catatan #{$note->id} diperbarui.");
     }
 }

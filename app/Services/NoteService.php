@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\AppSetting;
+use App\Models\Assistant;
 use App\Models\Note;
 
 class NoteService
@@ -69,6 +71,8 @@ class NoteService
             'is_archived' => (bool) ($data['is_archived'] ?? false),
             'source' => mb_substr((string) ($data['source'] ?? 'web'), 0, 60),
             'created_by' => $data['created_by'] ?? null,
+            'owner_sender_id' => $data['owner_sender_id'] ?? null,
+            'access_rules' => isset($data['access_rules']) && is_array($data['access_rules']) ? $this->normalizeAccessRules($data['access_rules']) : null,
         ]);
     }
 
@@ -156,7 +160,214 @@ class NoteService
         return Note::whereRaw('LOWER(COALESCE(title, \'\')) LIKE ?', ['%' . $needle . '%'])->orderByDesc('id')->first();
     }
 
-    public function formatListForChannel(bool $includeArchived = false, ?string $search = null, int $limit = 15): string
+    public function normalizeSenderId(string $channel, ?string $senderId): string
+    {
+        $raw = trim((string) $senderId);
+        if ($raw === '') {
+            return '';
+        }
+
+        if ($channel === 'telegram') {
+            return $raw;
+        }
+
+        $base = explode('@', $raw)[0];
+        $digits = preg_replace('/\D+/', '', $base) ?? '';
+        if ($digits !== '') {
+            return str_starts_with($digits, '0') ? '62' . substr($digits, 1) : $digits;
+        }
+
+        return strtolower($raw);
+    }
+
+    public function makeSenderKey(string $channel, ?string $senderId): string
+    {
+        $norm = $this->normalizeSenderId($channel, $senderId);
+
+        return $norm !== '' ? strtolower($channel) . ':' . $norm : '';
+    }
+
+    public function getAvailableAccessOptions(): array
+    {
+        $assistants = Assistant::orderBy('name')->get(['id', 'name', 'channel', 'whitelist_targets', 'whitelist_senders', 'is_active']);
+        $assistantList = [];
+        $contactsMap = [];
+
+        foreach ($assistants as $assistant) {
+            $members = array_values(array_unique(array_merge(
+                $assistant->parsedSenderWhitelist(),
+                array_filter($assistant->parsedWhitelist(), fn (string $t) => ! str_contains($t, '@g.us'))
+            )));
+            $assistantList[] = [
+                'id' => $assistant->id,
+                'name' => $assistant->name,
+                'channel' => $assistant->channel,
+                'is_active' => (bool) $assistant->is_active,
+                'member_count' => count($members),
+            ];
+
+            foreach ($members as $member) {
+                $norm = $this->normalizeSenderId($assistant->channel, $member);
+                if ($norm === '') {
+                    continue;
+                }
+                $key = strtolower($assistant->channel) . ':' . $norm;
+                if (! isset($contactsMap[$key])) {
+                    $contactsMap[$key] = [
+                        'key' => $key,
+                        'channel' => $assistant->channel,
+                        'id' => $norm,
+                        'assistants' => [],
+                    ];
+                }
+                if (! in_array($assistant->name, $contactsMap[$key]['assistants'], true)) {
+                    $contactsMap[$key]['assistants'][] = $assistant->name;
+                }
+            }
+        }
+
+        return [
+            'assistants' => $assistantList,
+            'contacts' => array_values($contactsMap),
+        ];
+    }
+
+    public function getGlobalCreatePermissions(): array
+    {
+        $raw = AppSetting::getValue('notes_permissions', ['assistants' => [], 'contacts' => []]);
+        if (is_string($raw)) {
+            $raw = json_decode($raw, true) ?: [];
+        }
+        $raw = is_array($raw) ? $raw : [];
+
+        return [
+            'assistants' => array_values(array_unique(array_map('intval', (array) ($raw['assistants'] ?? [])))),
+            'contacts' => array_values(array_unique(array_filter(array_map('strval', (array) ($raw['contacts'] ?? []))))),
+        ];
+    }
+
+    public function saveGlobalCreatePermissions(array $assistants, array $contacts): void
+    {
+        AppSetting::setValue('notes_permissions', [
+            'assistants' => array_values(array_unique(array_map('intval', $assistants))),
+            'contacts' => array_values(array_unique(array_filter(array_map('strval', $contacts)))),
+        ]);
+    }
+
+    public function normalizeAccessRules(array $raw): array
+    {
+        $assistants = [];
+        foreach ((array) ($raw['assistants'] ?? []) as $aid => $perms) {
+            $id = (int) $aid;
+            if ($id <= 0 || ! is_array($perms)) {
+                continue;
+            }
+            $edit = ! empty($perms['edit']);
+            $delete = ! empty($perms['delete']);
+            $view = ! empty($perms['view']) || $edit || $delete;
+            if ($view) {
+                $assistants[(string) $id] = ['view' => true, 'edit' => $edit, 'delete' => $delete];
+            }
+        }
+
+        $contacts = [];
+        foreach ((array) ($raw['contacts'] ?? []) as $key => $perms) {
+            $cleanKey = trim((string) $key);
+            if ($cleanKey === '' || ! is_array($perms)) {
+                continue;
+            }
+            $edit = ! empty($perms['edit']);
+            $delete = ! empty($perms['delete']);
+            $view = ! empty($perms['view']) || $edit || $delete;
+            if ($view) {
+                $contacts[$cleanKey] = ['view' => true, 'edit' => $edit, 'delete' => $delete];
+            }
+        }
+
+        return ['assistants' => $assistants, 'contacts' => $contacts];
+    }
+
+    public function senderInAssistantWhitelist(Assistant $assistant, string $channel, ?string $senderId): bool
+    {
+        if (strtolower($assistant->channel) !== strtolower($channel)) {
+            return false;
+        }
+        $normSender = $this->normalizeSenderId($channel, $senderId);
+        if ($normSender === '') {
+            return false;
+        }
+        $members = array_merge(
+            $assistant->parsedSenderWhitelist(),
+            array_filter($assistant->parsedWhitelist(), fn (string $t) => ! str_contains($t, '@g.us'))
+        );
+        foreach ($members as $entry) {
+            if ($this->normalizeSenderId($channel, (string) $entry) === $normSender) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function canCreateFromChannel(?Assistant $assistant, string $channel, ?string $senderId, bool $isGlobalAllowed): bool
+    {
+        if ($isGlobalAllowed) {
+            return true;
+        }
+
+        $perms = $this->getGlobalCreatePermissions();
+        $senderKey = $this->makeSenderKey($channel, $senderId);
+        if ($senderKey !== '' && in_array($senderKey, $perms['contacts'], true)) {
+            return true;
+        }
+
+        if ($assistant && in_array((int) $assistant->id, $perms['assistants'], true) && $this->senderInAssistantWhitelist($assistant, $channel, $senderId)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    public function canAccessNote(Note $note, string $ability, ?Assistant $assistant, string $channel, ?string $senderId, bool $isGlobalAllowed): bool
+    {
+        if ($isGlobalAllowed) {
+            return true;
+        }
+
+        $senderKey = $this->makeSenderKey($channel, $senderId);
+        if ($senderKey === '') {
+            return false;
+        }
+
+        if ($note->owner_sender_id && hash_equals($note->owner_sender_id, $senderKey)) {
+            return true;
+        }
+
+        $rules = (array) ($note->access_rules ?? []);
+        $checkPerm = function (array $p) use ($ability): bool {
+            if ($ability === 'view') {
+                return ! empty($p['view']) || ! empty($p['edit']) || ! empty($p['delete']);
+            }
+
+            return ! empty($p[$ability]);
+        };
+
+        $contactPerm = $rules['contacts'][$senderKey] ?? null;
+        if (is_array($contactPerm) && $checkPerm($contactPerm)) {
+            return true;
+        }
+
+        if ($assistant) {
+            $asstPerm = $rules['assistants'][(string) $assistant->id] ?? null;
+            if (is_array($asstPerm) && $checkPerm($asstPerm) && $this->senderInAssistantWhitelist($assistant, $channel, $senderId)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function formatListForChannel(bool $includeArchived = false, ?string $search = null, int $limit = 15, ?array $accessCtx = null): string
     {
         $query = Note::query()
             ->where('is_archived', $includeArchived)
@@ -171,7 +382,19 @@ class NoteService
             });
         }
 
-        $notes = $query->limit($limit)->get();
+        $notes = $query->limit(100)->get();
+        if ($accessCtx !== null) {
+            $notes = $notes->filter(fn (Note $n) => $this->canAccessNote(
+                $n,
+                'view',
+                $accessCtx['assistant'] ?? null,
+                (string) ($accessCtx['channel'] ?? 'whatsapp'),
+                $accessCtx['sender_id'] ?? null,
+                (bool) ($accessCtx['is_global'] ?? false)
+            ));
+        }
+        $notes = $notes->take($limit)->values();
+
         if ($notes->isEmpty()) {
             return $includeArchived ? 'Belum ada catatan di arsip.' : 'Belum ada catatan tersimpan.';
         }
@@ -194,24 +417,32 @@ class NoteService
         return implode("\n", $lines);
     }
 
-    public function handleSlashCommand(string $arg, string $source = 'whatsapp'): string
+    public function handleSlashCommand(string $arg, string $source = 'whatsapp', ?array $accessCtx = null): string
     {
         $trimmed = trim($arg);
         $lower = mb_strtolower($trimmed);
+        $isGlobal = $accessCtx === null ? true : (bool) ($accessCtx['is_global'] ?? false);
+        $assistant = $accessCtx['assistant'] ?? null;
+        $channel = (string) ($accessCtx['channel'] ?? 'whatsapp');
+        $senderId = $accessCtx['sender_id'] ?? null;
+        $ownerKey = $senderId ? $this->makeSenderKey($channel, (string) $senderId) : null;
 
         if ($trimmed === '' || $lower === 'list') {
-            return $this->formatListForChannel(false);
+            return $this->formatListForChannel(false, null, 15, $accessCtx);
         }
 
         if ($lower === 'arsip') {
-            return $this->formatListForChannel(true);
+            return $this->formatListForChannel(true, null, 15, $accessCtx);
         }
 
         if (preg_match('/^cari\s+(.+)$/is', $trimmed, $m)) {
-            return $this->formatListForChannel(false, trim($m[1]));
+            return $this->formatListForChannel(false, trim($m[1]), 15, $accessCtx);
         }
 
         if (preg_match('/^(?:checklist|list-baru)\s+(.+)$/is', $trimmed, $m)) {
+            if (! $this->canCreateFromChannel($assistant, $channel, $senderId, $isGlobal)) {
+                return 'Akses ditolak: Anda tidak memiliki izin untuk membuat catatan baru.';
+            }
             $body = trim($m[1]);
             $title = null;
             $rawItems = $body;
@@ -229,12 +460,16 @@ class NoteService
                 'type' => 'checklist',
                 'items' => $items,
                 'source' => $source,
+                'owner_sender_id' => $ownerKey,
             ]);
 
             return "Checklist #{$note->id} ({$note->displayTitle()}) dibuat dengan " . count($items) . ' item.';
         }
 
         if (preg_match('/^tambah\s+(.+)$/is', $trimmed, $m)) {
+            if (! $this->canCreateFromChannel($assistant, $channel, $senderId, $isGlobal)) {
+                return 'Akses ditolak: Anda tidak memiliki izin untuk membuat catatan baru.';
+            }
             $body = trim($m[1]);
             $title = null;
             $content = $body;
@@ -248,6 +483,7 @@ class NoteService
                 'type' => 'note',
                 'content' => $content,
                 'source' => $source,
+                'owner_sender_id' => $ownerKey,
             ]);
 
             return "Catatan #{$note->id} ({$note->displayTitle()}) tersimpan.";
@@ -255,8 +491,11 @@ class NoteService
 
         if (preg_match('/^centang\s+(.+?)\s*(?:\||\s)\s*(\d+)$/is', $trimmed, $m)) {
             $note = $this->findByIdOrTitle(trim($m[1]));
-            if (! $note) {
+            if (! $note || ! $this->canAccessNote($note, 'view', $assistant, $channel, $senderId, $isGlobal)) {
                 return "Catatan \"{$m[1]}\" tidak ditemukan.";
+            }
+            if (! $this->canAccessNote($note, 'edit', $assistant, $channel, $senderId, $isGlobal)) {
+                return "Akses ditolak: Anda tidak memiliki izin mengubah catatan #{$note->id}.";
             }
             if ($note->type !== 'checklist') {
                 return "Catatan #{$note->id} ({$note->displayTitle()}) bukan bertipe checklist.";
@@ -274,8 +513,11 @@ class NoteService
 
         if (preg_match('/^pin\s+(.+)$/is', $trimmed, $m)) {
             $note = $this->findByIdOrTitle(trim($m[1]));
-            if (! $note) {
+            if (! $note || ! $this->canAccessNote($note, 'view', $assistant, $channel, $senderId, $isGlobal)) {
                 return "Catatan \"{$m[1]}\" tidak ditemukan.";
+            }
+            if (! $this->canAccessNote($note, 'edit', $assistant, $channel, $senderId, $isGlobal)) {
+                return "Akses ditolak: Anda tidak memiliki izin mengubah catatan #{$note->id}.";
             }
             $note->update(['is_pinned' => ! $note->is_pinned, 'is_archived' => false]);
 
@@ -284,8 +526,11 @@ class NoteService
 
         if (preg_match('/^arsipkan\s+(.+)$/is', $trimmed, $m)) {
             $note = $this->findByIdOrTitle(trim($m[1]));
-            if (! $note) {
+            if (! $note || ! $this->canAccessNote($note, 'view', $assistant, $channel, $senderId, $isGlobal)) {
                 return "Catatan \"{$m[1]}\" tidak ditemukan.";
+            }
+            if (! $this->canAccessNote($note, 'edit', $assistant, $channel, $senderId, $isGlobal)) {
+                return "Akses ditolak: Anda tidak memiliki izin mengubah catatan #{$note->id}.";
             }
             $archived = ! $note->is_archived;
             $note->update(['is_archived' => $archived, 'is_pinned' => $archived ? false : $note->is_pinned]);
@@ -295,8 +540,11 @@ class NoteService
 
         if (preg_match('/^hapus\s+(.+)$/is', $trimmed, $m)) {
             $note = $this->findByIdOrTitle(trim($m[1]));
-            if (! $note) {
+            if (! $note || ! $this->canAccessNote($note, 'view', $assistant, $channel, $senderId, $isGlobal)) {
                 return "Catatan \"{$m[1]}\" tidak ditemukan.";
+            }
+            if (! $this->canAccessNote($note, 'delete', $assistant, $channel, $senderId, $isGlobal)) {
+                return "Akses ditolak: Anda tidak memiliki izin menghapus catatan #{$note->id}.";
             }
             $id = $note->id;
             $title = $note->displayTitle();
