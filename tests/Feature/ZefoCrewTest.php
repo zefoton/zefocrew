@@ -1742,4 +1742,61 @@ class ZefoCrewTest extends TestCase
         $jadwalSchedule = \App\Models\Schedule::latest('id')->firstOrFail();
         $this->assertFalse($jadwalSchedule->run_once);
     }
+
+    public function test_ai_client_falls_back_to_active_provider_and_model_when_agent_has_no_model(): void
+    {
+        config(['zefocrew.ai.api_key' => '']);
+
+        $provider = \App\Models\AiProvider::create([
+            'name' => 'Fallback Router',
+            'template' => 'openai_compatible',
+            'base_url' => 'https://api.example.com/v1',
+            'api_key' => 'sk-test-fallback-key',
+            'default_model' => 'stale-model-not-in-catalog',
+            'available_models' => ['deepseek-flash'],
+            'is_active' => true,
+        ]);
+
+        \App\Models\AiModel::create([
+            'provider_id' => $provider->id,
+            'model_id' => 'deepseek-flash',
+            'display_name' => 'DeepSeek Flash',
+            'category' => 'general',
+            'is_active' => true,
+        ]);
+
+        \App\Models\Agent::create([
+            'name' => 'Manager / Router',
+            'slug' => 'manager-router',
+            'role_title' => 'Router',
+            'division' => 'router',
+            'ai_model_id' => null,
+            'is_active' => true,
+        ]);
+
+        $task = \App\Models\Task::create([
+            'task_number' => 'ZF-TEST1',
+            'command_type' => 'tugas',
+            'division' => 'router',
+            'title' => 'Test fallback',
+            'prompt' => 'Ping',
+            'status' => 'running',
+        ]);
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://api.example.com/v1/chat/completions' => \Illuminate\Support\Facades\Http::response([
+                'choices' => [['message' => ['content' => 'OK fallback']]],
+                'usage' => ['prompt_tokens' => 5, 'completion_tokens' => 2],
+            ], 200),
+        ]);
+
+        $ai = app(\App\Services\AiClientService::class);
+        $reply = $ai->chat($task, 'router', [['role' => 'user', 'content' => 'Ping']]);
+
+        $this->assertSame('OK fallback', $reply);
+        \Illuminate\Support\Facades\Http::assertSent(function ($request) {
+            return $request->url() === 'https://api.example.com/v1/chat/completions'
+                && $request->data()['model'] === 'deepseek-flash';
+        });
+    }
 }

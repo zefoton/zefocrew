@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\TokenBudgetExceededException;
 use App\Models\Agent;
+use App\Models\AiModel;
 use App\Models\AiProvider;
 use App\Models\AppSetting;
 use App\Models\Task;
@@ -37,11 +38,10 @@ class AiClientService
 
         $temperature = $division === 'router' ? 0.2 : 0.5;
 
-        // Prefer active Agent model assignment from Agents catalog
-        $agent = Agent::with('aiModel.provider')->where('division', $division)->where('is_active', true)->first();
-        if ($agent?->aiModel && $agent->aiModel->is_active && $agent->aiModel->provider?->is_active) {
-            $provider = $agent->aiModel->provider;
-            $model = $agent->aiModel->model_id;
+        // Prefer active Agent model assignment, then fallback to active Provider/Model in Pengaturan
+        $resolved = $this->resolveProviderAndModel($division);
+        if ($resolved !== null) {
+            [$provider, $model] = $resolved;
             $startedAt = hrtime(true);
             try {
                 $res = $this->providers->chatWithProvider($provider, $model, $scrubbedMessages, $temperature, $jsonMode);
@@ -118,5 +118,55 @@ class AiClientService
             $this->tokenBudget->recordRun($task, $division, $model, 0, 0, $durationMs, 'failed', mb_substr($e->getMessage(), 0, 300));
             throw new RuntimeException('Koneksi ke AI Reseller gagal: ' . $e->getMessage(), 0, $e);
         }
+    }
+
+    /**
+     * Resolve an active AiProvider and model_id from the Agents catalog or Pengaturan.
+     *
+     * @return array{0: AiProvider, 1: string}|null
+     */
+    private function resolveProviderAndModel(string $division): ?array
+    {
+        $agent = Agent::with('aiModel.provider')
+            ->where('division', $division)
+            ->where('is_active', true)
+            ->first();
+
+        if ($agent?->aiModel && $agent->aiModel->is_active && $agent->aiModel->provider?->is_active) {
+            return [$agent->aiModel->provider, $agent->aiModel->model_id];
+        }
+
+        $activeProviders = AiProvider::where('is_active', true)->orderBy('id')->get();
+        foreach ($activeProviders as $provider) {
+            if (! empty($provider->default_model)) {
+                $matchingModel = AiModel::where('provider_id', $provider->id)
+                    ->where('model_id', $provider->default_model)
+                    ->where('is_active', true)
+                    ->first();
+                if ($matchingModel) {
+                    return [$provider, $matchingModel->model_id];
+                }
+            }
+        }
+
+        $fallbackModel = AiModel::with('provider')
+            ->where('is_active', true)
+            ->whereHas('provider', fn ($q) => $q->where('is_active', true))
+            ->orderBy('id')
+            ->first();
+
+        if ($fallbackModel?->provider) {
+            return [$fallbackModel->provider, $fallbackModel->model_id];
+        }
+
+        $firstProvider = $activeProviders->first();
+        if ($firstProvider) {
+            $modelId = (string) ($firstProvider->default_model ?: data_get($firstProvider->available_models, '0', ''));
+            if ($modelId !== '') {
+                return [$firstProvider, $modelId];
+            }
+        }
+
+        return null;
     }
 }
