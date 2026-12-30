@@ -101,18 +101,18 @@
                                   class="w-full bg-transparent text-[13px] text-[var(--zf-text)] placeholder-[var(--zf-dim)] focus:outline-none resize-y"></textarea>
                     </div>
 
-                    <div x-show="newNote.type === 'checklist'" class="space-y-2">
+                    <div x-show="newNote.type === 'checklist'" class="space-y-2" data-checklist-box>
                         <template x-for="(item, idx) in newNote.items" :key="idx">
                             <div class="flex items-center gap-2">
                                 <input type="checkbox" x-model="item.done" class="rounded border-[var(--zf-border)] bg-[var(--zf-canvas)] text-[var(--zf-accent)]">
-                                <input type="text" x-model="item.text" @keydown.enter.prevent="addNewItem()"
+                                <input type="text" data-check-item x-model="item.text" @keydown.enter.prevent="addNewItem(idx, $el)"
                                        placeholder="Item daftar..."
                                        class="flex-1 bg-transparent text-[13px] text-white placeholder-[var(--zf-dim)] focus:outline-none border-b border-transparent focus:border-[var(--zf-border)] py-0.5"
                                        :class="item.done ? 'line-through opacity-60' : ''">
                                 <button type="button" @click="newNote.items.splice(idx, 1)" class="text-[var(--zf-dim)] hover:text-rose-400 text-[12px] px-1">✕</button>
                             </div>
                         </template>
-                        <button type="button" @click="addNewItem()" class="text-[12px] text-[var(--zf-accent)] hover:underline">+ Tambah item</button>
+                        <button type="button" @click="addNewItem(null, $el)" class="text-[12px] text-[var(--zf-accent)] hover:underline">+ Tambah item</button>
                     </div>
 
                     <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/10">
@@ -203,18 +203,18 @@
                                   class="w-full bg-transparent text-[13px] text-[var(--zf-text)] placeholder-[var(--zf-dim)] focus:outline-none resize-y"></textarea>
                     </div>
 
-                    <div x-show="editNote.type === 'checklist'" class="space-y-2 max-h-64 overflow-y-auto pr-1">
+                    <div x-show="editNote.type === 'checklist'" class="space-y-2 max-h-64 overflow-y-auto pr-1" data-checklist-box>
                         <template x-for="(item, idx) in editNote.items" :key="idx">
                             <div class="flex items-center gap-2">
                                 <input type="checkbox" x-model="item.done" class="rounded border-[var(--zf-border)] bg-[var(--zf-canvas)] text-[var(--zf-accent)]">
-                                <input type="text" x-model="item.text" @keydown.enter.prevent="addEditItem()"
+                                <input type="text" data-check-item x-model="item.text" @keydown.enter.prevent="addEditItem(idx, $el)"
                                        placeholder="Item daftar..."
                                        class="flex-1 bg-transparent text-[13px] text-white placeholder-[var(--zf-dim)] focus:outline-none border-b border-transparent focus:border-[var(--zf-border)] py-0.5"
                                        :class="item.done ? 'line-through opacity-60' : ''">
                                 <button type="button" @click="editNote.items.splice(idx, 1)" class="text-[var(--zf-dim)] hover:text-rose-400 text-[12px] px-1">✕</button>
                             </div>
                         </template>
-                        <button type="button" @click="addEditItem()" class="text-[12px] text-[var(--zf-accent)] hover:underline">+ Tambah item</button>
+                        <button type="button" @click="addEditItem(null, $el)" class="text-[12px] text-[var(--zf-accent)] hover:underline">+ Tambah item</button>
                     </div>
 
                     <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/10">
@@ -269,8 +269,14 @@ function notesBoard() {
             };
             this.composerOpen = true;
         },
-        addNewItem() {
-            this.newNote.items.push({ text: '', done: false });
+        addNewItem(afterIdx = null, el = null) {
+            const targetIdx = afterIdx !== null ? afterIdx + 1 : this.newNote.items.length;
+            this.newNote.items.splice(targetIdx, 0, { text: '', done: false });
+            this.$nextTick(() => {
+                const box = el ? el.closest('[data-checklist-box]') : null;
+                const inputs = box ? box.querySelectorAll('input[data-check-item]') : [];
+                if (inputs[targetIdx]) inputs[targetIdx].focus();
+            });
         },
         toggleComposerType() {
             if (this.newNote.type === 'note') {
@@ -298,8 +304,14 @@ function notesBoard() {
             };
             this.editOpen = true;
         },
-        addEditItem() {
-            this.editNote.items.push({ text: '', done: false });
+        addEditItem(afterIdx = null, el = null) {
+            const targetIdx = afterIdx !== null ? afterIdx + 1 : this.editNote.items.length;
+            this.editNote.items.splice(targetIdx, 0, { text: '', done: false });
+            this.$nextTick(() => {
+                const box = el ? el.closest('[data-checklist-box]') : null;
+                const inputs = box ? box.querySelectorAll('input[data-check-item]') : [];
+                if (inputs[targetIdx]) inputs[targetIdx].focus();
+            });
         },
         toggleEditType() {
             if (this.editNote.type === 'note') {
