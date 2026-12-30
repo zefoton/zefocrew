@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AppSetting;
 use App\Models\Assistant;
+use App\Models\Note;
 use App\Models\Schedule;
 use App\Models\Task;
 use Cron\CronExpression;
@@ -161,6 +162,21 @@ class AssistantRouterService
             return $this->handleScheduleSlashCommand(trim((string) ($jm[1] ?? '')), $assistant, (string) $senderId, $groupId);
         }
 
+        // 1a-notes. Direct /catatan or /notes slash command inside Assistant (Global whitelist only)
+        if (preg_match('/^\/(?:catatan|notes?)(?:\s+(.*))?$/is', $cleanBody, $nm)) {
+            if (! $isGlobalAllowed) {
+                AuditLogService::record('assistant_note_denied', [
+                    'assistant_id' => $assistant->id,
+                    'channel' => $assistant->channel,
+                    'sender_id' => $senderId,
+                ]);
+
+                return 'Akses ditolak: hanya nomor atau ID yang terdaftar di whitelist pengaturan global channel yang diizinkan mengelola Catatan.';
+            }
+
+            return app(NoteService::class)->handleSlashCommand(trim((string) ($nm[1] ?? '')), 'assistant');
+        }
+
         // 1b. Direct /tugas slash command inside Assistant (1x by default, or recurring if "tiap/setiap/..." present)
         if (preg_match('/^\/tugas\s+(.+)$/is', $cleanBody, $tm)) {
             $tugasArg = trim($tm[1]);
@@ -246,9 +262,21 @@ class AssistantRouterService
                 . "- Jika pengguna meminta HAPUS jadwal yang sudah ada dengan menyebut nama tugasnya, sertakan:\n"
                 . "  [[ZEFO_SCHEDULE_DELETE:{\"target_name\":\"Nama Tugas Persis\"}]]\n"
                 . "- PENTING: Jika nama tugas yang diminta direvisi/dihapus tidak ada di daftar atau salah ketik (typo), JANGAN mengarang dan JANGAN membuat jadwal baru — beritahu pengguna bahwa nama tugas tersebut tidak ditemukan atau typo.";
+
+            $noteSummary = app(NoteService::class)->formatListForChannel(false, null, 15);
+            $noteRule = "\n- Catatan / Checklist (Google Keep) tersimpan saat ini:\n{$noteSummary}\n"
+                . "- Jika pengguna meminta BUAT catatan/checklist baru, sertakan satu baris di akhir jawabanmu:\n"
+                . "  [[ZEFO_NOTE_CREATE:{\"title\":\"Judul\",\"type\":\"note|checklist\",\"content\":\"Isi jika note\",\"items\":[\"item 1\",\"item 2\"],\"is_pinned\":false}]]\n"
+                . "- Jika pengguna meminta UBAH catatan (atau pin/arsip), sertakan:\n"
+                . "  [[ZEFO_NOTE_UPDATE:{\"target\":\"id atau judul\",\"title\":\"...\",\"content\":\"...\",\"items\":[\"...\"],\"is_pinned\":true,\"is_archived\":false}]]\n"
+                . "- Jika pengguna meminta CENTANG/SELESAIKAN item checklist, sertakan (item_index mulai 1):\n"
+                . "  [[ZEFO_NOTE_CHECK:{\"target\":\"id atau judul\",\"item_index\":1,\"done\":true}]]\n"
+                . "- Jika pengguna meminta HAPUS catatan, sertakan:\n"
+                . '  [[ZEFO_NOTE_DELETE:{"target":"id atau judul"}]]';
+            $scheduleRule .= $noteRule;
         } else {
             $scheduleRule = "\n- Waktu sistem saat ini: {$nowFormatted} ({$tz}).\n"
-                . "- Pengirim ini TIDAK memiliki izin untuk membuat/mengubah/menghapus Jobs/Cron. Jika diminta, tolak dengan sopan dan jelaskan bahwa hanya nomor/ID whitelist pengaturan global yang berhak.";
+                . "- Pengirim ini TIDAK memiliki izin untuk membuat/mengubah/menghapus Jobs/Cron atau Catatan. Jika diminta, tolak dengan sopan dan jelaskan bahwa hanya nomor/ID whitelist pengaturan global yang berhak.";
         }
 
         $systemPrompt = "Kamu adalah {$assistant->name}, berperan sebagai {$assistant->role_title}.\n"
@@ -327,11 +355,14 @@ class AssistantRouterService
             );
 
             $rawReply = $res['content'];
-            $actionPattern = '/\[\[ZEFO_SCHEDULE_(?:CREATE|UPDATE|DELETE):(\{.*?\})\]\]/s';
+            $actionPattern = '/\[\[ZEFO_(?:SCHEDULE|NOTE)_(?:CREATE|UPDATE|CHECK|DELETE):(\{.*?\})\]\]/s';
             if ($isGlobalAllowed) {
                 $cleanReply = $this->cleanChatFormatting((string) preg_replace($actionPattern, '', $rawReply));
                 if (preg_match('/\[\[(ZEFO_SCHEDULE_(?:CREATE|UPDATE|DELETE):\{.*?\})\]\]/s', $rawReply, $schedMatch)) {
                     $cleanReply = $this->extractAndPersistScheduleAction($cleanReply . "\n[[{$schedMatch[1]}]]", $assistant, (string) $senderId, $groupId);
+                }
+                if (preg_match('/\[\[(ZEFO_NOTE_(?:CREATE|UPDATE|CHECK|DELETE):\{.*?\})\]\]/s', $rawReply, $noteMatch)) {
+                    $cleanReply = $this->extractAndPersistNoteAction($cleanReply . "\n[[{$noteMatch[1]}]]", $assistant, (string) $senderId);
                 }
             } else {
                 $cleanReply = $this->cleanChatFormatting((string) preg_replace($actionPattern, '', $rawReply));
@@ -687,6 +718,92 @@ class AssistantRouterService
         }
 
         return $msg;
+    }
+
+    private function extractAndPersistNoteAction(string $reply, Assistant $assistant, string $senderId): string
+    {
+        if (! preg_match('/\[\[ZEFO_NOTE_(CREATE|UPDATE|CHECK|DELETE):(\{.*?\})\]\]/s', $reply, $m)) {
+            return $reply;
+        }
+
+        $action = $m[1];
+        $cleanReply = trim((string) preg_replace('/\[\[ZEFO_NOTE_(?:CREATE|UPDATE|CHECK|DELETE):\{.*?\}\]\]/s', '', $reply));
+        $payload = json_decode($m[2], true);
+
+        if (! is_array($payload)) {
+            return $cleanReply;
+        }
+
+        $noteService = app(NoteService::class);
+
+        if ($action === 'CREATE') {
+            $note = $noteService->create([
+                'title' => $payload['title'] ?? null,
+                'type' => ($payload['type'] ?? 'note') === 'checklist' ? 'checklist' : 'note',
+                'content' => $payload['content'] ?? null,
+                'items' => $payload['items'] ?? null,
+                'color' => $payload['color'] ?? 'default',
+                'is_pinned' => (bool) ($payload['is_pinned'] ?? false),
+                'source' => 'assistant',
+            ]);
+
+            AuditLogService::record('assistant_note_created', [
+                'assistant_id' => $assistant->id,
+                'note_id' => $note->id,
+                'sender_id' => $senderId,
+            ]);
+
+            $info = "Catatan #{$note->id} ({$note->displayTitle()}) tersimpan.";
+
+            return $cleanReply !== '' ? "{$cleanReply}\n\n{$info}" : $info;
+        }
+
+        $target = trim((string) ($payload['target'] ?? $payload['target_title'] ?? $payload['id'] ?? $payload['title'] ?? ''));
+        $note = $noteService->findByIdOrTitle($target);
+        if (! $note) {
+            $err = "Catatan \"{$target}\" tidak ditemukan.";
+
+            return $cleanReply !== '' ? "{$cleanReply}\n\n{$err}" : $err;
+        }
+
+        if ($action === 'UPDATE') {
+            $updated = $noteService->update($note, $payload);
+            AuditLogService::record('assistant_note_updated', [
+                'assistant_id' => $assistant->id,
+                'note_id' => $updated->id,
+                'sender_id' => $senderId,
+            ]);
+            $info = "Catatan #{$updated->id} ({$updated->displayTitle()}) diperbarui.";
+
+            return $cleanReply !== '' ? "{$cleanReply}\n\n{$info}" : $info;
+        }
+
+        if ($action === 'CHECK') {
+            $idx = max(0, ((int) ($payload['item_index'] ?? 1)) - 1);
+            $done = array_key_exists('done', $payload) ? (bool) $payload['done'] : null;
+            $updated = $noteService->toggleChecklistItem($note, $idx, $done);
+            $itemText = data_get($updated->items, "{$idx}.text", '#' . ($idx + 1));
+            $state = ! empty(data_get($updated->items, "{$idx}.done")) ? 'SELESAI [x]' : 'BELUM [ ]';
+            $info = "Checklist #{$updated->id} ({$updated->displayTitle()}): \"{$itemText}\" -> {$state}.";
+
+            return $cleanReply !== '' ? "{$cleanReply}\n\n{$info}" : $info;
+        }
+
+        if ($action === 'DELETE') {
+            $id = $note->id;
+            $title = $note->displayTitle();
+            $note->delete();
+            AuditLogService::record('assistant_note_deleted', [
+                'assistant_id' => $assistant->id,
+                'note_id' => $id,
+                'sender_id' => $senderId,
+            ]);
+            $info = "Catatan #{$id} ({$title}) dihapus.";
+
+            return $cleanReply !== '' ? "{$cleanReply}\n\n{$info}" : $info;
+        }
+
+        return $cleanReply;
     }
 
     private function normalizeTarget(string $value): string

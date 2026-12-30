@@ -1799,4 +1799,123 @@ class ZefoCrewTest extends TestCase
                 && $request->data()['model'] === 'deepseek-flash';
         });
     }
+
+    public function test_notes_web_crud_checklist_and_whatsapp_global_whitelist_control(): void
+    {
+        $admin = \App\Models\User::create([
+            'name' => 'Admin Notes',
+            'email' => 'admin-notes@zefocrew.local',
+            'password' => bcrypt('password123'),
+            'role' => 'admin',
+            'is_active' => true,
+        ]);
+        $viewer = \App\Models\User::create([
+            'name' => 'Viewer Notes',
+            'email' => 'viewer-notes@zefocrew.local',
+            'password' => bcrypt('password123'),
+            'role' => 'user',
+            'is_active' => true,
+        ]);
+
+        $session = [
+            '_token' => 'notes-csrf',
+            'zf_session_token' => 'notes-session',
+            'zf_session_expires_at' => now()->addHours(2)->timestamp,
+        ];
+
+        // 1. Admin creates plain note & checklist via web
+        $this->actingAs($admin)->withSession($session)
+            ->post('/s/notes-session/console/notes', [
+                '_token' => 'notes-csrf',
+                'title' => 'Ide Konten',
+                'type' => 'note',
+                'content' => 'Buat video demo ZefoCrew',
+                'color' => 'amber',
+                'is_pinned' => 1,
+            ])->assertRedirect();
+
+        $this->actingAs($admin)->withSession($session)
+            ->post('/s/notes-session/console/notes', [
+                '_token' => 'notes-csrf',
+                'title' => 'Belanja Server',
+                'type' => 'checklist',
+                'items_json' => json_encode([['text' => 'NVMe 1TB', 'done' => false], ['text' => 'RAM 32GB', 'done' => false]]),
+                'color' => 'sky',
+            ])->assertRedirect();
+
+        $this->actingAs($admin)->withSession($session)
+            ->get('/s/notes-session/console/notes')
+            ->assertOk()
+            ->assertSee('Ide Konten')
+            ->assertSee('Belanja Server')
+            ->assertSee('NVMe 1TB');
+
+        // Viewer can view, cannot create/edit
+        $this->actingAs($viewer)->withSession($session)
+            ->get('/s/notes-session/console/notes')
+            ->assertOk()
+            ->assertSee('Mode Read-Only');
+        $this->actingAs($viewer)->withSession($session)
+            ->post('/s/notes-session/console/notes', ['_token' => 'notes-csrf', 'type' => 'note', 'content' => 'Blocked'])
+            ->assertStatus(403);
+
+        // 2. Owner WhatsApp /catatan commands
+        $commands = app(\App\Services\WhatsAppCommandService::class);
+        $waChecklist = $commands->handleOwnerMessage('/catatan checklist Belanja Harian | Kopi; Susu');
+        $this->assertStringContainsString('Checklist #', $waChecklist);
+
+        $waCheck = $commands->handleOwnerMessage('/catatan centang Belanja Harian | 1');
+        $this->assertStringContainsString('SELESAI [x]', $waCheck);
+
+        // 3. Assistant AI + Global Whitelist enforcement
+        \App\Models\ChannelConfig::updateOrCreate(
+            ['channel' => 'whatsapp'],
+            ['is_active' => true, 'config' => ['owner_number' => '628111111111']]
+        );
+        $provider = \App\Models\AiProvider::create([
+            'name' => 'Note Test Provider',
+            'template' => 'openai_compatible',
+            'base_url' => 'https://api.example.com/v1',
+            'api_key' => 'sk-note-test',
+            'is_active' => true,
+        ]);
+        $model = \App\Models\AiModel::create([
+            'provider_id' => $provider->id,
+            'model_id' => 'deepseek-flash',
+            'display_name' => 'DeepSeek Flash',
+            'category' => 'general',
+            'is_active' => true,
+        ]);
+        $assistant = \App\Models\Assistant::create([
+            'name' => 'NapikNotes',
+            'slug' => 'napik-notes',
+            'role_title' => 'Personal Assistant',
+            'channel' => 'whatsapp',
+            'ai_model_id' => $model->id,
+            'whitelist_numbers' => ['628111111111', '628222222222'],
+            'is_active' => true,
+        ]);
+
+        $router = app(\App\Services\AssistantRouterService::class);
+
+        // Non-global sender denied /catatan
+        $denied = $router->replyAsAssistant($assistant, '/catatan tambah Rahasia', 'whatsapp:628222222222@s.whatsapp.net', null, '628222222222');
+        $this->assertStringContainsString('Akses ditolak', $denied);
+
+        // Global whitelist sender allowed via natural language AI tag
+        \Illuminate\Support\Facades\Http::fake([
+            'https://api.example.com/v1/chat/completions' => \Illuminate\Support\Facades\Http::response([
+                'choices' => [[
+                    'message' => [
+                        'content' => "Siap, sudah dicatat!\n[[ZEFO_NOTE_CREATE:{\"title\":\"Rapat Besok\",\"type\":\"note\",\"content\":\"Jam 10 WIB\",\"is_pinned\":true}]]",
+                    ],
+                ]],
+                'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 10, 'total_tokens' => 20],
+            ], 200),
+        ]);
+
+        $aiReply = $router->replyAsAssistant($assistant, 'Catatkan rapat besok jam 10 WIB', 'whatsapp:628111111111@s.whatsapp.net', null, '628111111111');
+        $this->assertStringContainsString('Rapat Besok', $aiReply);
+        $this->assertDatabaseHas('notes', ['title' => 'Rapat Besok', 'source' => 'assistant', 'is_pinned' => true]);
+    }
 }

@@ -10,6 +10,7 @@ use App\Http\Controllers\Console\LeadsController;
 use App\Http\Controllers\Console\McpController;
 use App\Http\Controllers\Console\MemoriesController;
 use App\Http\Controllers\Console\ModelsController;
+use App\Http\Controllers\Console\NotesController;
 use App\Http\Controllers\Console\PlaygroundController;
 use App\Http\Controllers\Console\ProfileController;
 use App\Http\Controllers\Console\SettingsController;
@@ -72,6 +73,15 @@ Route::middleware(['auth', 'session.token'])
         Route::patch('/assistants/{assistant}', [AssistantsController::class, 'update'])->name('assistants.update');
         Route::get('/assistants/{assistant}', [AssistantsController::class, 'show'])->name('assistants.show');
         Route::get('/channels/whatsapp/groups', [SettingsController::class, 'whatsappGroups'])->name('channels.whatsapp.groups');
+
+        // Notes / Catatan (Google Keep-style, viewable by all, editable with permission)
+        Route::get('/notes', [NotesController::class, 'index'])->name('notes');
+        Route::post('/notes', [NotesController::class, 'store'])->name('notes.store');
+        Route::patch('/notes/{note}', [NotesController::class, 'update'])->name('notes.update');
+        Route::post('/notes/{note}/pin', [NotesController::class, 'togglePin'])->name('notes.pin');
+        Route::post('/notes/{note}/archive', [NotesController::class, 'toggleArchive'])->name('notes.archive');
+        Route::post('/notes/{note}/check/{index}', [NotesController::class, 'toggleCheck'])->name('notes.check');
+        Route::delete('/notes/{note}', [NotesController::class, 'destroy'])->name('notes.destroy');
 
         // Memories & Leads CRUD (viewable by all, editable with permission)
         Route::get('/memories', [MemoriesController::class, 'index'])->name('memories');

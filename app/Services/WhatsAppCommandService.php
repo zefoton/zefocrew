@@ -102,6 +102,7 @@ class WhatsAppCommandService
             '/server' => $this->cmdServer($arg),
             '/jadwal' => $this->cmdJadwal($arg),
             '/memori' => $this->cmdMemori($arg),
+            '/catatan', '/notes', '/note' => app(NoteService::class)->handleSlashCommand($arg, 'whatsapp'),
             default => $this->queueAiTask('general', 'router', mb_substr($trimmed, 0, 120), $trimmed),
         };
     }
