@@ -346,7 +346,7 @@ class AssistantRouterService
 
             foreach ($history as $msg) {
                 $content = trim((string) $msg->body);
-                if ($content === '') {
+                if ($content === '' || str_contains($content, '<tool_call>') || str_contains($content, 'DSML')) {
                     continue;
                 }
                 if ($msg->direction === 'out') {
@@ -371,6 +371,7 @@ class AssistantRouterService
 
         try {
             $rawReply = '';
+            $lastToolOutput = '';
             $maxToolRounds = empty($mcpServers) ? 1 : 4;
             for ($round = 0; $round < $maxToolRounds; $round++) {
                 $res = $this->providers->chatWithProvider(
@@ -401,14 +402,20 @@ class AssistantRouterService
                 }
 
                 $toolOutput = $this->executeMcpToolCall($mcpServers, $toolCall['tool'], $toolCall['arguments']);
+                $lastToolOutput = $toolOutput;
                 $messages[] = ['role' => 'assistant', 'content' => $rawReply];
                 $messages[] = [
                     'role' => 'user',
-                    'content' => "Hasil eksekusi MCP tool '{$toolCall['tool']}':\n{$toolOutput}\n\nSekarang jawab pertanyaan pengguna berdasarkan data real di atas dalam teks bersih tanpa tag tool_call atau ZEFO_MCP_CALL.",
+                    'content' => "Hasil eksekusi MCP tool '{$toolCall['tool']}':\n{$toolOutput}\n\nSekarang jawab pertanyaan pengguna berdasarkan data real di atas dalam teks bersih bahasa Indonesia. DILARANG mengeluarkan tag tool_call, DSML, atau ZEFO_MCP_CALL lagi jika data sudah cukup.",
                 ];
             }
             $actionPattern = '/\[\[ZEFO_(?:SCHEDULE|NOTE)_(?:CREATE|UPDATE|CHECK|DELETE):(\{.*?\})\]\]/s';
             $cleanReply = $this->cleanChatFormatting((string) preg_replace($actionPattern, '', $rawReply));
+            if ($cleanReply === '') {
+                $cleanReply = $lastToolOutput !== ''
+                    ? "Berikut data dari tool:\n" . mb_substr($lastToolOutput, 0, 1500)
+                    : 'Maaf, respons dari model AI kosong atau hanya berisi panggilan tool internal. Silakan ulangi pertanyaan.';
+            }
             if ($isGlobalAllowed && preg_match('/\[\[(ZEFO_SCHEDULE_(?:CREATE|UPDATE|DELETE):\{.*?\})\]\]/s', $rawReply, $schedMatch)) {
                 $cleanReply = $this->extractAndPersistScheduleAction($cleanReply . "\n[[{$schedMatch[1]}]]", $assistant, (string) $senderId, $groupId);
             }
@@ -526,13 +533,30 @@ class AssistantRouterService
                     ];
                 }
             }
-            if (preg_match('/^[a-zA-Z0-9_.:-]+$/', $inner)) {
-                return ['tool' => $inner, 'arguments' => []];
+            if (preg_match('/^([a-zA-Z0-9_.:-]+)(?:\s|$)/', $inner, $nm)) {
+                $args = [];
+                if (preg_match_all('/<arg_key>\s*(.*?)\s*<\/arg_key>\s*<arg_value>\s*(.*?)\s*<\/arg_value>/is', $inner, $am, PREG_SET_ORDER)) {
+                    foreach ($am as $pair) {
+                        $args[trim($pair[1])] = trim($pair[2]);
+                    }
+                }
+
+                return ['tool' => $nm[1], 'arguments' => $args];
+            }
+            if (preg_match('/<invoke\s+name="([^"]+)"/i', $inner, $im)) {
+                return ['tool' => trim($im[1]), 'arguments' => []];
             }
         }
 
-        if (preg_match('/<[｜|]DSML[｜|]\s*invoke\s+name="([^"]+)"/iu', $rawReply, $m)) {
-            return ['tool' => trim($m[1]), 'arguments' => []];
+        if (preg_match('/<[｜|]DSML[｜|]\s*invoke\s+name="([^"]+)"([\s\S]*?)<\/[｜|]DSML[｜|]\s*invoke>/iu', $rawReply, $m)) {
+            $args = [];
+            if (preg_match_all('/<[｜|]DSML[｜|]\s*parameter\s+name="([^"]+)"[^>]*>([\s\S]*?)<\/[｜|]DSML[｜|]\s*parameter>/iu', $m[2], $pm, PREG_SET_ORDER)) {
+                foreach ($pm as $param) {
+                    $args[trim($param[1])] = trim($param[2]);
+                }
+            }
+
+            return ['tool' => trim($m[1]), 'arguments' => $args];
         }
 
         return null;
@@ -576,7 +600,7 @@ class AssistantRouterService
     {
         $clean = preg_replace('/<think>[\s\S]*?<\/think>/i', '', $text) ?? $text;
         $clean = preg_replace('/<tool_call>[\s\S]*?<\/tool_call>/i', '', $clean) ?? $clean;
-        $clean = preg_replace('/<[｜|]DSML[｜|][\s\S]*?<\/[｜|]DSML[｜|]\s*(?:calls|invoke)>/iu', '', $clean) ?? $clean;
+        $clean = preg_replace('/<[｜|]DSML[｜|][\s\S]*?<\/[｜|]DSML[｜|]\s*(?:function_calls|calls|invoke)>/iu', '', $clean) ?? $clean;
         $clean = preg_replace('/\[\[ZEFO_MCP_CALL:\{.*?\}\]\]/s', '', $clean) ?? $clean;
         $clean = preg_replace('/^#{1,6}\s+/m', '', $clean) ?? $clean;
         $clean = str_replace(['**', '__', '```'], '', $clean);
