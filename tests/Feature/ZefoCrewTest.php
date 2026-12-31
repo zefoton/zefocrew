@@ -1987,4 +1987,62 @@ class ZefoCrewTest extends TestCase
                 && ($request->data()['message'] ?? '') === "zefocrew massage\n\nHalo ini tes pesan";
         });
     }
+
+    public function test_assistant_executes_mcp_tool_calls_like_list_servers(): void
+    {
+        $provider = \App\Models\AiProvider::create([
+            'name' => 'MCP Tool Provider',
+            'template' => 'openai_compatible',
+            'base_url' => 'https://api.example.com/v1',
+            'api_key' => 'sk-mcp-test',
+            'is_active' => true,
+        ]);
+        $model = \App\Models\AiModel::create([
+            'provider_id' => $provider->id,
+            'model_id' => 'deepseek-flash',
+            'display_name' => 'DeepSeek Flash',
+            'category' => 'general',
+            'is_active' => true,
+        ]);
+        $mcp = \App\Models\McpServer::create([
+            'name' => 'ZefoPanel',
+            'slug' => 'zefopanel',
+            'endpoint_url' => 'https://panel.example.com/mcp',
+            'tools' => [
+                ['name' => 'list_servers', 'description' => 'List monitored servers'],
+            ],
+            'is_active' => true,
+        ]);
+        $assistant = \App\Models\Assistant::create([
+            'name' => 'PanelBot',
+            'slug' => 'panel-bot',
+            'role_title' => 'Ops Assistant',
+            'channel' => 'whatsapp',
+            'ai_model_id' => $model->id,
+            'whitelist_senders' => '628111111111',
+            'allow_internal_tools' => true,
+            'is_active' => true,
+        ]);
+        $mcp->update(['assigned_assistant_ids' => [$assistant->id]]);
+
+        \Illuminate\Support\Facades\Http::fake([
+            'https://api.example.com/v1/chat/completions' => \Illuminate\Support\Facades\Http::sequence()
+                ->push([
+                    'choices' => [['message' => ['content' => "<tool_call>\nlist_servers\n</tool_call>"]]],
+                    'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 5],
+                ], 200)
+                ->push([
+                    'choices' => [['message' => ['content' => 'Server aktif: node-jakarta-1 (online).']]],
+                    'usage' => ['prompt_tokens' => 20, 'completion_tokens' => 10],
+                ], 200),
+            'https://panel.example.com/mcp' => \Illuminate\Support\Facades\Http::sequence()
+                ->push(['jsonrpc' => '2.0', 'id' => 1, 'result' => ['serverInfo' => ['name' => 'ZefoPanel']]], 200, ['Mcp-Session-Id' => 'sid-1'])
+                ->push(['jsonrpc' => '2.0', 'id' => 11, 'result' => ['content' => [['type' => 'text', 'text' => '[{"name":"node-jakarta-1","status":"online"}]']]]], 200),
+        ]);
+
+        $router = app(\App\Services\AssistantRouterService::class);
+        $reply = $router->replyAsAssistant($assistant, 'Cek daftar server', 'whatsapp:628111111111@s.whatsapp.net', null, '628111111111');
+
+        $this->assertSame('Server aktif: node-jakarta-1 (online).', $reply);
+    }
 }
