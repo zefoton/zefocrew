@@ -43,6 +43,11 @@ class GowaService
 
     public function sendMessage(string $recipient, string $text, array $metadata = []): bool
     {
+        $trimmedText = ltrim($text);
+        if ($trimmedText !== '' && ! str_starts_with(mb_strtolower($trimmedText), 'zefocrew massage')) {
+            $text = "zefocrew massage\n\n{$trimmedText}";
+        }
+
         $settings = $this->getSettings();
         $isGroup = str_ends_with($recipient, '@g.us');
         $targetJid = $isGroup || str_contains($recipient, '@')

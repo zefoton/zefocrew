@@ -1971,4 +1971,20 @@ class ZefoCrewTest extends TestCase
         $this->assertStringContainsString('Rahasia Owner', $listForGlobal);
         $this->assertStringContainsString('Catatan Pribadi B', $listForGlobal);
     }
+
+    public function test_gowa_outbound_whatsapp_messages_prepend_zefocrew_massage_header(): void
+    {
+        \Illuminate\Support\Facades\Http::fake([
+            '*/send/message' => \Illuminate\Support\Facades\Http::response(['code' => 'SUCCESS'], 200),
+        ]);
+
+        $gowa = app(\App\Services\GowaService::class);
+        $ok = $gowa->sendMessage('628123456789', 'Halo ini tes pesan');
+        $this->assertTrue($ok);
+
+        \Illuminate\Support\Facades\Http::assertSent(function ($request) {
+            return str_ends_with($request->url(), '/send/message')
+                && ($request->data()['message'] ?? '') === "zefocrew massage\n\nHalo ini tes pesan";
+        });
+    }
 }
